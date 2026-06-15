@@ -1,0 +1,181 @@
+{
+  "task": "bohai_xyz_sparsemask2x",
+  "dataset_root": "/data/Bohai_Sea/process_data_sparsemask_2x",
+  "output_dir": "Ocean-Agent-SDK_core/configs/bohai_xyz_2x/baselines_xyz_sparsemask2x",
+  "log_root": "/data1/user/lz/wave_movie/testouts/baselines_xyz_sparsemask2x",
+  "input_channels": 35,
+  "output_channels": 3,
+  "temporal_window": 5,
+  "channels_per_frame": 7,
+  "center_sparse_value_channels": [
+    14,
+    16,
+    18
+  ],
+  "center_interp_value_channels": [
+    15,
+    17,
+    19
+  ],
+  "center_mask_channel": 20,
+  "hr_vars": [
+    "Vx",
+    "Vy",
+    "Vz"
+  ],
+  "lr_vars": [
+    "Vx_sparse",
+    "Vx_interp",
+    "Vy_sparse",
+    "Vy_interp",
+    "Vz_sparse",
+    "Vz_interp",
+    "mask_observed"
+  ],
+  "models": [
+    {
+      "model": "UNet2d",
+      "slug": "unet2d",
+      "status": "ready",
+      "note": "",
+      "config": "Ocean-Agent-SDK_core/configs/bohai_xyz_2x/baselines_xyz_sparsemask2x/bohai_xyz_sparsemask2x_unet2d_200ep.yaml",
+      "log_dir": "/data1/user/lz/wave_movie/testouts/baselines_xyz_sparsemask2x/unet2d",
+      "batch_size": 64,
+      "eval_batch_size": 64,
+      "use_amp": true,
+      "gradient_checkpointing": false
+    },
+    {
+      "model": "Temporal3DUNet",
+      "slug": "temporal3dunet",
+      "status": "ready",
+      "note": "",
+      "config": "Ocean-Agent-SDK_core/configs/bohai_xyz_2x/baselines_xyz_sparsemask2x/bohai_xyz_sparsemask2x_temporal3dunet_200ep.yaml",
+      "log_dir": "/data1/user/lz/wave_movie/testouts/baselines_xyz_sparsemask2x/temporal3dunet",
+      "batch_size": 48,
+      "eval_batch_size": 48,
+      "use_amp": true,
+      "gradient_checkpointing": false
+    },
+    {
+      "model": "EDSR",
+      "slug": "edsr_restoration",
+      "status": "ready",
+      "note": "EDSR scale=1 is used as a residual CNN restoration baseline, not geometric SR.",
+      "config": "Ocean-Agent-SDK_core/configs/bohai_xyz_2x/baselines_xyz_sparsemask2x/bohai_xyz_sparsemask2x_edsr_restoration_200ep.yaml",
+      "log_dir": "/data1/user/lz/wave_movie/testouts/baselines_xyz_sparsemask2x/edsr_restoration",
+      "batch_size": 64,
+      "eval_batch_size": 64,
+      "use_amp": true,
+      "gradient_checkpointing": false
+    },
+    {
+      "model": "SwinIR",
+      "slug": "swinir_restoration",
+      "status": "ready",
+      "note": "SwinIR uses pixelshuffle with upscale=1; this keeps same-grid output while avoiding the 35-channel residual-add path.",
+      "config": "Ocean-Agent-SDK_core/configs/bohai_xyz_2x/baselines_xyz_sparsemask2x/bohai_xyz_sparsemask2x_swinir_restoration_200ep.yaml",
+      "log_dir": "/data1/user/lz/wave_movie/testouts/baselines_xyz_sparsemask2x/swinir_restoration",
+      "batch_size": 24,
+      "eval_batch_size": 24,
+      "use_amp": true,
+      "gradient_checkpointing": true
+    },
+    {
+      "model": "FNO2d",
+      "slug": "fno2d_modes24",
+      "status": "dry_run_required",
+      "note": "Same-grid FNO with higher modes; dry-run required because the original implementation was written for SR.",
+      "config": "Ocean-Agent-SDK_core/configs/bohai_xyz_2x/baselines_xyz_sparsemask2x/bohai_xyz_sparsemask2x_fno2d_modes24_200ep.yaml",
+      "log_dir": "/data1/user/lz/wave_movie/testouts/baselines_xyz_sparsemask2x/fno2d_modes24",
+      "batch_size": 16,
+      "eval_batch_size": 16,
+      "use_amp": false,
+      "gradient_checkpointing": false
+    },
+    {
+      "model": "M2NO2d",
+      "slug": "m2no2d",
+      "status": "dry_run_required",
+      "note": "",
+      "config": "Ocean-Agent-SDK_core/configs/bohai_xyz_2x/baselines_xyz_sparsemask2x/bohai_xyz_sparsemask2x_m2no2d_200ep.yaml",
+      "log_dir": "/data1/user/lz/wave_movie/testouts/baselines_xyz_sparsemask2x/m2no2d",
+      "batch_size": 16,
+      "eval_batch_size": 16,
+      "use_amp": false,
+      "gradient_checkpointing": false
+    },
+    {
+      "model": "Galerkin_Transformer",
+      "slug": "galerkin_transformer",
+      "status": "dry_run_required",
+      "note": "",
+      "config": "Ocean-Agent-SDK_core/configs/bohai_xyz_2x/baselines_xyz_sparsemask2x/bohai_xyz_sparsemask2x_galerkin_transformer_200ep.yaml",
+      "log_dir": "/data1/user/lz/wave_movie/testouts/baselines_xyz_sparsemask2x/galerkin_transformer",
+      "batch_size": 8,
+      "eval_batch_size": 8,
+      "use_amp": true,
+      "gradient_checkpointing": true
+    },
+    {
+      "model": "MWT2d",
+      "slug": "mwt2d",
+      "status": "dry_run_required",
+      "note": "",
+      "config": "Ocean-Agent-SDK_core/configs/bohai_xyz_2x/baselines_xyz_sparsemask2x/bohai_xyz_sparsemask2x_mwt2d_200ep.yaml",
+      "log_dir": "/data1/user/lz/wave_movie/testouts/baselines_xyz_sparsemask2x/mwt2d",
+      "batch_size": 8,
+      "eval_batch_size": 8,
+      "use_amp": false,
+      "gradient_checkpointing": false
+    },
+    {
+      "model": "Swin_Transformer",
+      "slug": "swin_transformer",
+      "status": "dry_run_required",
+      "note": "",
+      "config": "Ocean-Agent-SDK_core/configs/bohai_xyz_2x/baselines_xyz_sparsemask2x/bohai_xyz_sparsemask2x_swin_transformer_200ep.yaml",
+      "log_dir": "/data1/user/lz/wave_movie/testouts/baselines_xyz_sparsemask2x/swin_transformer",
+      "batch_size": 16,
+      "eval_batch_size": 16,
+      "use_amp": true,
+      "gradient_checkpointing": true
+    },
+    {
+      "model": "SRNO",
+      "slug": "srno_restoration",
+      "status": "needs_adapter",
+      "note": "SRNO has a residual grid_sample path that assumes input/output channel counts match; 35->3 needs an adapter."
+    },
+    {
+      "model": "HiNOTE",
+      "slug": "hinote_restoration",
+      "status": "needs_adapter",
+      "note": "HiNOTE residual grid_sample path assumes input/output channel counts match; 35->3 needs an adapter."
+    },
+    {
+      "model": "DDPM",
+      "slug": "ddpm",
+      "status": "phase2_diffusion",
+      "note": "Diffusion baselines are slower and should be configured after deterministic baseline dry-runs."
+    },
+    {
+      "model": "SR3",
+      "slug": "sr3",
+      "status": "phase2_diffusion",
+      "note": "Diffusion baselines are slower and should be configured after deterministic baseline dry-runs."
+    },
+    {
+      "model": "MG-DDPM",
+      "slug": "mg_ddpm",
+      "status": "phase2_diffusion",
+      "note": "Diffusion baselines are slower and should be configured after deterministic baseline dry-runs."
+    },
+    {
+      "model": "ReMiG",
+      "slug": "remig",
+      "status": "phase2_diffusion",
+      "note": "Diffusion baselines are slower and should be configured after deterministic baseline dry-runs."
+    }
+  ]
+}

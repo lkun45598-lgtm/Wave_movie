@@ -1,0 +1,16 @@
+{
+  "dataset_root": "/data/Bohai_Sea/process_data_sparsemask_2x",
+  "prediction_dir": "/data1/user/lz/wave_movie/testouts/Resshift_SparseMask2xObserved_XYZ_MSEAux_BS32_200ep/predictions",
+  "out_dir": "/data1/user/lz/wave_movie/testouts/Resshift_SparseMask2xObserved_XYZ_MSEAux_BS32_200ep/paper_results_v1_current",
+  "outputs": [
+    "/data1/user/lz/wave_movie/testouts/Resshift_SparseMask2xObserved_XYZ_MSEAux_BS32_200ep/paper_results_v1_current/tables/table_main_quantitative_current.csv",
+    "/data1/user/lz/wave_movie/testouts/Resshift_SparseMask2xObserved_XYZ_MSEAux_BS32_200ep/paper_results_v1_current/tables/table_component_region_breakdown.csv",
+    "/data1/user/lz/wave_movie/testouts/Resshift_SparseMask2xObserved_XYZ_MSEAux_BS32_200ep/paper_results_v1_current/figures/fig_main_qualitative_S1_TTTZ_000050.png",
+    "/data1/user/lz/wave_movie/testouts/Resshift_SparseMask2xObserved_XYZ_MSEAux_BS32_200ep/paper_results_v1_current/figures/fig_zoom_profile_S1_TTTZ_000050_vz.png",
+    "/data1/user/lz/wave_movie/testouts/Resshift_SparseMask2xObserved_XYZ_MSEAux_BS32_200ep/paper_results_v1_current/figures/fig_waveform_traces_S1_TTTZ_vz.png",
+    "/data1/user/lz/wave_movie/testouts/Resshift_SparseMask2xObserved_XYZ_MSEAux_BS32_200ep/paper_results_v1_current/tables/table_waveform_trace_metrics_S1_TTTZ_vz.csv",
+    "/data1/user/lz/wave_movie/testouts/Resshift_SparseMask2xObserved_XYZ_MSEAux_BS32_200ep/paper_results_v1_current/figures/fig_radial_spectral_error_S1_TTTZ_vz.png",
+    "/data1/user/lz/wave_movie/testouts/Resshift_SparseMask2xObserved_XYZ_MSEAux_BS32_200ep/paper_results_v1_current/tables/table_radial_spectral_error_S1_TTTZ_vz.csv",
+    "/data1/user/lz/wave_movie/testouts/Resshift_SparseMask2xObserved_XYZ_MSEAux_BS32_200ep/paper_results_v1_current/README.md"
+  ]
+}

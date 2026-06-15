@@ -46,7 +46,13 @@ def main():
     try:
         args = parser.parse_args()
         args = vars(args)
+        cli_mode = args.get('mode', 'train')
         args = load_config(args)
+        args['mode'] = cli_mode
+        if cli_mode == 'predict':
+            args.setdefault('data', {})['predict_only'] = True
+        elif 'data' in args:
+            args['data'].pop('predict_only', None)
 
         saving_path, saving_name = set_up_logger(args)
 

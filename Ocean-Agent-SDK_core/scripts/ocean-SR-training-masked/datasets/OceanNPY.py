@@ -113,12 +113,22 @@ class OceanNPYDataset:
         lr_dyn_vars = data_args.get('lr_dyn_vars', dyn_vars)
         normalize = data_args.get('normalize', True)
         normalizer_type = data_args.get('normalizer_type', 'PGN')
+        predict_only = bool(data_args.get('predict_only', False))
+        if predict_only and normalize:
+            print('[OceanNPY] predict_only disabled because normalize=true requires train statistics')
+            predict_only = False
 
-        # 加载三个 split 的数据
-        train_hr, train_lr, train_filenames = self._load_split(
-            dataset_root, 'train', hr_dyn_vars, lr_dyn_vars)
-        valid_hr, valid_lr, valid_filenames = self._load_split(
-            dataset_root, 'valid', hr_dyn_vars, lr_dyn_vars)
+        # 训练/验证需要三个 split；推理且无需归一化统计时只加载 test，
+        # 避免每个 baseline predict 都重复读取 10GB+ 的 train/valid npy。
+        if predict_only:
+            print('[OceanNPY] Predict-only loading: test split only')
+            train_hr = train_lr = valid_hr = valid_lr = None
+            train_filenames = valid_filenames = []
+        else:
+            train_hr, train_lr, train_filenames = self._load_split(
+                dataset_root, 'train', hr_dyn_vars, lr_dyn_vars)
+            valid_hr, valid_lr, valid_filenames = self._load_split(
+                dataset_root, 'valid', hr_dyn_vars, lr_dyn_vars)
         test_hr, test_lr, test_filenames = self._load_split(
             dataset_root, 'test', hr_dyn_vars, lr_dyn_vars)
 
@@ -129,15 +139,21 @@ class OceanNPYDataset:
         temporal_supervision_stride = int(data_args.get('temporal_supervision_stride', 1) or 1)
         train_temporal_indices = valid_temporal_indices = test_temporal_indices = None
         if temporal_window > 1:
-            train_hr, train_lr, train_filenames, train_temporal_indices = self._build_temporal_split(
-                train_hr, train_lr, train_filenames, temporal_window, temporal_stride,
-                temporal_boundary, temporal_supervision_window, temporal_supervision_stride)
-            valid_hr, valid_lr, valid_filenames, valid_temporal_indices = self._build_temporal_split(
-                valid_hr, valid_lr, valid_filenames, temporal_window, temporal_stride,
-                temporal_boundary, temporal_supervision_window, temporal_supervision_stride)
+            if not predict_only:
+                train_hr, train_lr, train_filenames, train_temporal_indices = self._build_temporal_split(
+                    train_hr, train_lr, train_filenames, temporal_window, temporal_stride,
+                    temporal_boundary, temporal_supervision_window, temporal_supervision_stride)
+                valid_hr, valid_lr, valid_filenames, valid_temporal_indices = self._build_temporal_split(
+                    valid_hr, valid_lr, valid_filenames, temporal_window, temporal_stride,
+                    temporal_boundary, temporal_supervision_window, temporal_supervision_stride)
             test_hr, test_lr, test_filenames, test_temporal_indices = self._build_temporal_split(
                 test_hr, test_lr, test_filenames, temporal_window, temporal_stride,
                 temporal_boundary, temporal_supervision_window, temporal_supervision_stride)
+            if predict_only:
+                train_hr, train_lr, train_filenames, train_temporal_indices = (
+                    test_hr, test_lr, test_filenames, test_temporal_indices)
+                valid_hr, valid_lr, valid_filenames, valid_temporal_indices = (
+                    test_hr, test_lr, test_filenames, test_temporal_indices)
             print(f'[OceanNPY] Temporal LR input: window={temporal_window}, '
                   f'stride={temporal_stride}, boundary={temporal_boundary}, '
                   f'LR channels={train_lr.shape[-1]}')
@@ -146,6 +162,9 @@ class OceanNPYDataset:
                       f'stride={temporal_supervision_stride}, boundary={temporal_boundary}')
         elif temporal_supervision_window > 1:
             raise ValueError("temporal_supervision_window requires temporal_window > 1")
+        elif predict_only:
+            train_hr, train_lr, train_filenames = test_hr, test_lr, test_filenames
+            valid_hr, valid_lr, valid_filenames = test_hr, test_lr, test_filenames
 
         # 从 NaN 与 static_variables/*/*mask*.npy 合并生成有效区域 mask。
         # mask: True = 有效物理区域，False = 陆地/网格外/零波速等无效区域。

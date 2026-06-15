@@ -866,22 +866,37 @@ class BaseTrainer:
     def load_model(self, model_path):
         state = torch.load(model_path, map_location="cpu")
         if self.dist and self.dist_mode == 'DDP':
-            self.model.module.load_state_dict(state)
+            model_to_load = self.model.module
         elif isinstance(self.model, torch.nn.DataParallel):
-            self.model.module.load_state_dict(state)
+            model_to_load = self.model.module
         else:
-            self.model.load_state_dict(state)
+            model_to_load = self.model
+        if hasattr(model_to_load, 'prepare_state_dict_load'):
+            model_to_load.prepare_state_dict_load(
+                state,
+                data_args=self.data_args,
+                device=self.device,
+            )
+        model_to_load.load_state_dict(state)
         self.main_log("Load model from {}".format(model_path))
 
     def load_ckpt(self, ckpt_path):
         state = torch.load(ckpt_path, map_location="cpu")
         if 'model_state_dict' in state:
             if self.dist and self.dist_mode == 'DDP':
-                self.model.module.load_state_dict(state['model_state_dict'])
+                model_to_load = self.model.module
             elif isinstance(self.model, torch.nn.DataParallel):
-                self.model.module.load_state_dict(state['model_state_dict'])
+                model_to_load = self.model.module
             else:
-                self.model.load_state_dict(state['model_state_dict'])
+                model_to_load = self.model
+            model_state = state['model_state_dict']
+            if hasattr(model_to_load, 'prepare_state_dict_load'):
+                model_to_load.prepare_state_dict_load(
+                    model_state,
+                    data_args=self.data_args,
+                    device=self.device,
+                )
+            model_to_load.load_state_dict(model_state)
         if 'optimizer_state_dict' in state:
             self.optimizer.load_state_dict(state['optimizer_state_dict'])
             # ✅ 强制把optimizer中的状态迁移到GPU

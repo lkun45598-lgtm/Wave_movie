@@ -918,7 +918,7 @@ def plot_component_frame(
     gs = fig.add_gridspec(
         1,
         9,
-        width_ratios=[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.045, 0.10, 0.045],
+        width_ratios=[1.0, 1.0, 1.0, 1.0, 0.045, 0.10, 1.0, 1.0, 0.045],
         left=0.035,
         right=0.98,
         top=0.88,
@@ -942,7 +942,7 @@ def plot_component_frame(
         style_axes(ax, xlabel, ylabel, show_ylabel=(col == 0), show_xlabel=True)
 
     err_im = None
-    error_cols = (4, 5)
+    error_cols = (6, 7)
     for col, (title, data) in zip(error_cols, error_items):
         ax = fig.add_subplot(gs[0, col])
         err_im = ax.imshow(
@@ -958,7 +958,7 @@ def plot_component_frame(
         style_axes(ax, xlabel, ylabel, show_ylabel=False, show_xlabel=True)
 
     if field_im is not None:
-        cax = fig.add_subplot(gs[0, 6])
+        cax = fig.add_subplot(gs[0, 4])
         cbar = fig.colorbar(field_im, cax=cax)
         style_colorbar(cbar, f"{component}\nvalue")
     if err_im is not None:
@@ -1013,7 +1013,7 @@ def plot_magnitude_frame(
     gs = fig.add_gridspec(
         1,
         9,
-        width_ratios=[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.045, 0.10, 0.045],
+        width_ratios=[1.0, 1.0, 1.0, 1.0, 0.045, 0.10, 1.0, 1.0, 0.045],
         left=0.035,
         right=0.98,
         top=0.88,
@@ -1037,7 +1037,7 @@ def plot_magnitude_frame(
         style_axes(ax, xlabel, ylabel, show_ylabel=(col == 0), show_xlabel=True)
 
     err_im = None
-    error_cols = (4, 5)
+    error_cols = (6, 7)
     for col, (title, data) in zip(error_cols, error_items):
         ax = fig.add_subplot(gs[0, col])
         err_im = ax.imshow(
@@ -1053,7 +1053,7 @@ def plot_magnitude_frame(
         style_axes(ax, xlabel, ylabel, show_ylabel=False, show_xlabel=True)
 
     if field_im is not None:
-        cax = fig.add_subplot(gs[0, 6])
+        cax = fig.add_subplot(gs[0, 4])
         cbar = fig.colorbar(field_im, cax=cax)
         style_colorbar(cbar, "|V|\nvalue")
     if err_im is not None:

@@ -426,6 +426,38 @@ class SwinSR(nn.Module):
         ])
         return layers
 
+    def prepare_state_dict_load(self, state_dict, data_args=None, device=None):
+        """Pre-build lazy Swin layers before loading checkpoints.
+
+        ``cached_layers`` are created lazily in ``forward`` because the input
+        resolution can change. Once a checkpoint is saved after a forward pass,
+        those layers become part of the state dict. A fresh predict process must
+        recreate the same cache before ``load_state_dict`` can load it.
+        """
+        if not any(k.startswith('cached_layers.') for k in state_dict.keys()):
+            return
+
+        data_args = data_args or {}
+        patch_size = data_args.get('patch_size')
+        shape = data_args.get('shape') or []
+
+        if patch_size:
+            h = w = int(patch_size)
+        elif len(shape) >= 2:
+            h, w = int(shape[0]), int(shape[1])
+        else:
+            return
+
+        ws = self.window_size
+        hp = h + (ws - h % ws) % ws
+        wp = w + (ws - w % ws) % ws
+        input_resolution = (hp, wp)
+        target_device = device if device is not None else next(self.parameters()).device
+
+        if self.cached_layers is None or self.cached_input_resolution != input_resolution:
+            self.cached_layers = self._build_layers(input_resolution).to(target_device)
+            self.cached_input_resolution = input_resolution
+
     def forward(self, x):
         """
         Args:
