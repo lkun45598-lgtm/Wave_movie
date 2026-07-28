@@ -883,7 +883,7 @@ class BaseTrainer:
     def load_ckpt(self, ckpt_path):
         state = torch.load(ckpt_path, map_location="cpu")
         if 'model_state_dict' in state:
-            if self.dist and self.dist_mode == 'DDP':
+            if isinstance(self.model, DDP):
                 model_to_load = self.model.module
             elif isinstance(self.model, torch.nn.DataParallel):
                 model_to_load = self.model.module
@@ -1434,29 +1434,48 @@ class BaseTrainer:
         return loss_record
 
     @staticmethod
-    def _full_coverage_positions(H, W, ps):
-        """生成确保全覆盖的 patch 位置列表（含边界补丁）。
+    def _full_coverage_positions(H, W, ps, overlap=0.5):
+        """生成确保全覆盖的 patch 位置列表（一致重叠步进）。
 
-        使用非重叠步进，若尾部不整除则额外添加从末尾对齐的补丁，
-        重叠区域在拼接时取平均。
+        使用固定 stride = ps * (1 - overlap) 的滑窗，使全图各处重叠一致，
+        尾部对齐末尾以保证全覆盖。配合 _reconstruct_full_image 的余弦窗
+        加权融合，可消除扩散模型逐 patch 独立采样带来的接缝/模糊带。
 
         Args:
             H: 全图高度
             W: 全图宽度
             ps: patch 尺寸
+            overlap: 相邻 patch 的重叠比例 (0~1)，默认 0.5（stride=ps/2）
 
         Returns:
             list of (top, left) 元组
         """
-        def _axis_positions(length, size):
-            pos = list(range(0, length - size + 1, size))
-            if not pos or pos[-1] + size < length:
-                pos.append(max(0, length - size))
+        stride = max(1, int(round(ps * (1.0 - overlap))))
+
+        def _axis_positions(length, size, step):
+            if length <= size:
+                return [0]
+            pos = list(range(0, length - size + 1, step))
+            # 尾部对齐：确保覆盖到边界
+            if pos[-1] + size < length:
+                pos.append(length - size)
             return sorted(set(pos))
 
-        rows = _axis_positions(H, ps)
-        cols = _axis_positions(W, ps)
+        rows = _axis_positions(H, ps, stride)
+        cols = _axis_positions(W, ps, stride)
         return [(r, c) for r in rows for c in cols]
+
+    @staticmethod
+    def _patch_blend_window(ps, device=None, dtype=torch.float32):
+        """生成 patch 融合用的 2D 余弦（Hann）窗权重 [ps, ps, 1]。
+
+        中心权重高、边缘权重趋近 0，使重叠区平滑过渡，消除硬接缝。
+        用 clamp 保证边缘非零，避免全覆盖时某像素总权重为 0。
+        """
+        w1d = torch.hann_window(ps, periodic=False, device=device, dtype=dtype)
+        w1d = w1d.clamp(min=1e-3)
+        win = torch.outer(w1d, w1d).unsqueeze(-1)  # [ps, ps, 1]
+        return win
 
     def _reconstruct_full_image(self, sample_idx, split='test'):
         """对单个时间步做全图 SR 重建（patch 拼接 + 反归一化）。
@@ -1485,30 +1504,48 @@ class BaseTrainer:
         # 2. 计算全覆盖 grid
         positions = self._full_coverage_positions(H, W, ps)
 
-        # 3. 逐 patch 推理，累加到全图画布
+        # 3. 批量 patch 推理，余弦窗加权累加到全图画布
         canvas_sum = torch.zeros(H, W, C)
-        canvas_cnt = torch.zeros(H, W, 1)
+        canvas_wgt = torch.zeros(H, W, 1)
+        blend_win = self._patch_blend_window(ps)  # [ps, ps, 1]
 
-        for (top, left) in positions:
-            # 裁剪 HR patch
-            y_patch = y_full[top:top+ps, left:left+ps, :]
+        # 批量处理patch，batch_size=128
+        batch_size = 128
+        n_patches = len(positions)
 
-            # 推导对应的 LR patch 坐标
-            lr_ps = ps // scale
-            lr_top = top // scale
-            lr_left = left // scale
-            x_patch = x_full[lr_top:lr_top+lr_ps, lr_left:lr_left+lr_ps, :]
-            if hasattr(dataset, "_append_condition_channels"):
-                x_patch = dataset._append_condition_channels(
-                    x_patch,
-                    sample_idx,
-                    lr_top,
-                    lr_left,
-                )
+        for batch_start in range(0, n_patches, batch_size):
+            batch_end = min(batch_start + batch_size, n_patches)
+            batch_positions = positions[batch_start:batch_end]
 
-            # 推理（添加 batch 维度）
-            x_batch = x_patch.unsqueeze(0).to(self.device)
-            y_batch = y_patch.unsqueeze(0).to(self.device)
+            # 准备batch数据
+            x_batch_list = []
+            y_batch_list = []
+
+            for (top, left) in batch_positions:
+                # 裁剪 HR patch
+                y_patch = y_full[top:top+ps, left:left+ps, :]
+
+                # 推导对应的 LR patch 坐标
+                lr_ps = ps // scale
+                lr_top = top // scale
+                lr_left = left // scale
+                x_patch = x_full[lr_top:lr_top+lr_ps, lr_left:lr_left+lr_ps, :]
+                if hasattr(dataset, "_append_condition_channels"):
+                    x_patch = dataset._append_condition_channels(
+                        x_patch,
+                        sample_idx,
+                        lr_top,
+                        lr_left,
+                    )
+
+                x_batch_list.append(x_patch)
+                y_batch_list.append(y_patch)
+
+            # 堆叠成batch [B, ...]
+            x_batch = torch.stack(x_batch_list).to(self.device)
+            y_batch = torch.stack(y_batch_list).to(self.device)
+
+            # 批量推理
             with torch.amp.autocast('cuda', enabled=self.use_amp):
                 y_pred = self.inference(
                     x_batch,
@@ -1520,12 +1557,14 @@ class BaseTrainer:
                     self.temporal_output_window,
                 )
 
-            # 累加到画布
-            canvas_sum[top:top+ps, left:left+ps, :] += y_pred[0].cpu().float()
-            canvas_cnt[top:top+ps, left:left+ps, :] += 1
+            # 将每个patch累加到画布
+            for idx, (top, left) in enumerate(batch_positions):
+                patch_pred = y_pred[idx].cpu().float()  # [ps, ps, C]
+                canvas_sum[top:top+ps, left:left+ps, :] += patch_pred * blend_win
+                canvas_wgt[top:top+ps, left:left+ps, :] += blend_win
 
-        # 4. 平均重叠区域
-        sr_full = canvas_sum / canvas_cnt.clamp(min=1)
+        # 4. 归一化权重（加权平均）
+        sr_full = canvas_sum / canvas_wgt.clamp(min=1e-6)
 
         # 5. decode 反归一化（全图尺寸，PGN 维度匹配）
         norm_hr = self.normalizer.get('hr') if isinstance(self.normalizer, dict) else self.normalizer

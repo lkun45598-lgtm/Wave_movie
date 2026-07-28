@@ -1,6 +1,8 @@
 from .base import BaseTrainer
 from .ddpm import DDPMTrainer
 from .resshift import ResshiftTrainer
+from .wavelet_resshift import WaveletResshiftTrainer
+from .wavelet_resshift_v4 import WaveletResshiftV4Trainer
 from .remig import ReMiGTrainer
 
 _trainer_dict = {
@@ -19,5 +21,7 @@ _trainer_dict = {
     'SR3': DDPMTrainer,
     "MG-DDPM": DDPMTrainer,
     "Resshift": ResshiftTrainer,
+    "WaveletResshift": WaveletResshiftTrainer,
+    "WaveletResshiftV4": WaveletResshiftV4Trainer,
     "ReMiG": ReMiGTrainer,
 }

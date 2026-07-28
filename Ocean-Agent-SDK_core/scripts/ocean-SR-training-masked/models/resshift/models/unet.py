@@ -17,6 +17,7 @@ from .basic_ops import (
     timestep_embedding,
 )
 from .swin_transformer import BasicLayer
+from .wavelet import haar_dwt2d, haar_iwt2d
 
 try:
     import xformers
@@ -106,6 +107,121 @@ class Downsample(nn.Module):
     def forward(self, x):
         assert x.shape[1] == self.channels
         return self.op(x)
+
+
+class WaveletFeatureDownsample(nn.Module):
+    """Lossless Haar feature split followed by learnable band fusion."""
+
+    def __init__(self, channels, out_channels=None):
+        super().__init__()
+        self.channels = int(channels)
+        self.out_channels = int(out_channels or channels)
+        self.proj = nn.Sequential(
+            nn.Conv2d(4 * self.channels, self.out_channels, kernel_size=1),
+            nn.SiLU(),
+            nn.Conv2d(self.out_channels, self.out_channels, kernel_size=3, padding=1),
+        )
+
+    def forward(self, x):
+        if x.ndim != 4 or x.shape[1] != self.channels:
+            raise ValueError(
+                f"WaveletFeatureDownsample expected N,{self.channels},H,W; "
+                f"got {tuple(x.shape)}"
+            )
+        return self.proj(haar_dwt2d(x))
+
+
+class WaveletFeatureUpsample(nn.Module):
+    """Learn four feature bands and reconstruct the finer grid with Haar IWT."""
+
+    def __init__(self, channels, out_channels=None):
+        super().__init__()
+        self.channels = int(channels)
+        self.out_channels = int(out_channels or channels)
+        self.band_projection = nn.Conv2d(
+            self.channels,
+            4 * self.out_channels,
+            kernel_size=3,
+            padding=1,
+        )
+        self.refine = nn.Conv2d(
+            self.out_channels,
+            self.out_channels,
+            kernel_size=3,
+            padding=1,
+        )
+
+    def forward(self, x):
+        if x.ndim != 4 or x.shape[1] != self.channels:
+            raise ValueError(
+                f"WaveletFeatureUpsample expected N,{self.channels},H,W; "
+                f"got {tuple(x.shape)}"
+            )
+        return self.refine(haar_iwt2d(self.band_projection(x)))
+
+
+class WaveletBandStem(nn.Module):
+    """Adapt LL/LH/HL/HH independently while preserving band-major ordering."""
+
+    def __init__(self, channels_per_band):
+        super().__init__()
+        self.channels_per_band = int(channels_per_band)
+        self.band_adapters = nn.ModuleList(
+            [
+                nn.Sequential(
+                    nn.Conv2d(
+                        self.channels_per_band,
+                        self.channels_per_band,
+                        kernel_size=3,
+                        padding=1,
+                    ),
+                    nn.SiLU(),
+                    zero_module(
+                        nn.Conv2d(
+                            self.channels_per_band,
+                            self.channels_per_band,
+                            kernel_size=3,
+                            padding=1,
+                        )
+                    ),
+                )
+                for _ in range(4)
+            ]
+        )
+
+    def forward(self, coefficients):
+        expected_channels = 4 * self.channels_per_band
+        if coefficients.shape[1] != expected_channels:
+            raise ValueError(
+                f"WaveletBandStem expected {expected_channels} channels, "
+                f"got {coefficients.shape[1]}"
+            )
+        bands = coefficients.split(self.channels_per_band, dim=1)
+        return th.cat(
+            [band + adapter(band) for band, adapter in zip(bands, self.band_adapters)],
+            dim=1,
+        )
+
+
+class WaveletBandHead(nn.Module):
+    """Use a separate prediction head for each physical wavelet band."""
+
+    def __init__(self, in_channels, channels_per_band):
+        super().__init__()
+        self.heads = nn.ModuleList(
+            [
+                nn.Conv2d(
+                    in_channels,
+                    channels_per_band,
+                    kernel_size=3,
+                    padding=1,
+                )
+                for _ in range(4)
+            ]
+        )
+
+    def forward(self, features):
+        return th.cat([head(features) for head in self.heads], dim=1)
 
 class ResBlock(TimestepBlock):
     """
@@ -913,6 +1029,131 @@ class UNetModelSwin(nn.Module):
         self.input_blocks.apply(convert_module_to_f32)
         self.middle_block.apply(convert_module_to_f32)
         self.output_blocks.apply(convert_module_to_f32)
+
+
+class UNetModelSwinWavelet(UNetModelSwin):
+    """Swin ResShift U-Net with wavelet feature scaling and band-specific heads.
+
+    The diffusion state remains a one-level, band-major Haar tensor. Unlike the
+    original wrapper-only implementation, every encoder/decoder scale change is
+    now performed by DWT/IWT, so high-frequency feature bands are explicitly
+    retained inside the denoiser instead of being folded into a strided conv.
+    """
+
+    def __init__(
+        self,
+        *args,
+        wavelet_channels_per_band=3,
+        wavelet_aux_channels=0,
+        **kwargs,
+    ):
+        dims = int(kwargs.get("dims", 2))
+        resblock_updown = bool(kwargs.get("resblock_updown", False))
+        if dims != 2:
+            raise ValueError("UNetModelSwinWavelet only supports dims=2")
+        if resblock_updown:
+            raise ValueError(
+                "UNetModelSwinWavelet requires resblock_updown=false so all "
+                "scale changes use DWT/IWT"
+            )
+
+        super().__init__(*args, **kwargs)
+        self.wavelet_channels_per_band = int(wavelet_channels_per_band)
+        self.wavelet_aux_channels = int(wavelet_aux_channels)
+        coefficient_channels = 4 * self.wavelet_channels_per_band
+        if self.in_channels != coefficient_channels:
+            raise ValueError(
+                f"in_channels must equal 4 * wavelet_channels_per_band "
+                f"({coefficient_channels}), got {self.in_channels}"
+            )
+        if self.out_channels != coefficient_channels:
+            raise ValueError(
+                f"out_channels must equal {coefficient_channels}, got {self.out_channels}"
+            )
+        if self.lq_channels != coefficient_channels + self.wavelet_aux_channels:
+            raise ValueError(
+                "lq_channels must contain four physical coefficient bands plus "
+                f"auxiliary maps: expected {coefficient_channels + self.wavelet_aux_channels}, "
+                f"got {self.lq_channels}"
+            )
+
+        self.noisy_band_stem = WaveletBandStem(self.wavelet_channels_per_band)
+        self.lq_band_stem = WaveletBandStem(self.wavelet_channels_per_band)
+        if self.wavelet_aux_channels:
+            self.auxiliary_stem = nn.Sequential(
+                nn.Conv2d(
+                    self.wavelet_aux_channels,
+                    self.wavelet_aux_channels,
+                    kernel_size=3,
+                    padding=1,
+                ),
+                nn.SiLU(),
+                zero_module(
+                    nn.Conv2d(
+                        self.wavelet_aux_channels,
+                        self.wavelet_aux_channels,
+                        kernel_size=3,
+                        padding=1,
+                    )
+                ),
+            )
+        else:
+            self.auxiliary_stem = None
+
+        # Replace every learned/pooled scale transition constructed by the
+        # parent U-Net. Skip connections and Swin blocks remain unchanged.
+        downsample_count = self._replace_scale_modules(
+            self.input_blocks,
+            Downsample,
+            WaveletFeatureDownsample,
+        )
+        upsample_count = self._replace_scale_modules(
+            self.output_blocks,
+            Upsample,
+            WaveletFeatureUpsample,
+        )
+        expected_transitions = len(self.channel_mult) - 1
+        if downsample_count != expected_transitions or upsample_count != expected_transitions:
+            raise RuntimeError(
+                "Failed to replace all U-Net scale transitions with wavelets: "
+                f"down={downsample_count}, up={upsample_count}, "
+                f"expected={expected_transitions}"
+            )
+
+        trunk_channels = int(self.channel_mult[0] * self.model_channels)
+        self.out = nn.Sequential(
+            normalization(trunk_channels),
+            nn.SiLU(),
+            WaveletBandHead(trunk_channels, self.wavelet_channels_per_band),
+        )
+
+    @staticmethod
+    def _replace_scale_modules(blocks, source_type, replacement_type):
+        count = 0
+        for block in blocks:
+            for index, layer in enumerate(block):
+                if isinstance(layer, source_type):
+                    block[index] = replacement_type(
+                        layer.channels,
+                        out_channels=layer.out_channels,
+                    )
+                    count += 1
+        return count
+
+    def forward(self, x, timesteps, lq=None, mask=None):
+        x = self.noisy_band_stem(x)
+        if lq is not None:
+            coefficient_channels = 4 * self.wavelet_channels_per_band
+            if lq.shape[1] != self.lq_channels:
+                raise ValueError(
+                    f"Expected {self.lq_channels} LQ channels, got {lq.shape[1]}"
+                )
+            physical = self.lq_band_stem(lq[:, :coefficient_channels])
+            auxiliary = lq[:, coefficient_channels:]
+            if self.auxiliary_stem is not None:
+                auxiliary = auxiliary + self.auxiliary_stem(auxiliary)
+            lq = th.cat((physical, auxiliary), dim=1)
+        return super().forward(x, timesteps, lq=lq, mask=mask)
 
 class ResBlockConv(TimestepBlock):
     """

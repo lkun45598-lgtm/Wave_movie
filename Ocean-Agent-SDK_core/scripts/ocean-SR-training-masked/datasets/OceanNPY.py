@@ -113,7 +113,17 @@ class OceanNPYDataset:
         lr_dyn_vars = data_args.get('lr_dyn_vars', dyn_vars)
         normalize = data_args.get('normalize', True)
         normalizer_type = data_args.get('normalizer_type', 'PGN')
+        pgn_align_lr_mean_to_hr = bool(
+            data_args.get('pgn_align_lr_mean_to_hr', False)
+        )
+        pgn_lr_std_mode = str(data_args.get('pgn_lr_std_mode', 'hr_interp')).lower()
+        if pgn_lr_std_mode not in {'hr_interp', 'own'}:
+            raise ValueError(
+                "pgn_lr_std_mode must be 'hr_interp' or 'own', "
+                f"got {pgn_lr_std_mode!r}"
+            )
         predict_only = bool(data_args.get('predict_only', False))
+        max_frame = data_args.get('max_frame', None)  # 新增：帧号上限过滤
         if predict_only and normalize:
             print('[OceanNPY] predict_only disabled because normalize=true requires train statistics')
             predict_only = False
@@ -126,11 +136,11 @@ class OceanNPYDataset:
             train_filenames = valid_filenames = []
         else:
             train_hr, train_lr, train_filenames = self._load_split(
-                dataset_root, 'train', hr_dyn_vars, lr_dyn_vars)
+                dataset_root, 'train', hr_dyn_vars, lr_dyn_vars, max_frame)
             valid_hr, valid_lr, valid_filenames = self._load_split(
-                dataset_root, 'valid', hr_dyn_vars, lr_dyn_vars)
+                dataset_root, 'valid', hr_dyn_vars, lr_dyn_vars, max_frame)
         test_hr, test_lr, test_filenames = self._load_split(
-            dataset_root, 'test', hr_dyn_vars, lr_dyn_vars)
+            dataset_root, 'test', hr_dyn_vars, lr_dyn_vars, max_frame)
 
         temporal_window = int(data_args.get('temporal_window', 1) or 1)
         temporal_stride = int(data_args.get('temporal_stride', 1) or 1)
@@ -222,9 +232,43 @@ class OceanNPYDataset:
             train_lr_flat = train_lr.reshape(B_lr, -1, C_lr)
 
             if normalizer_type == 'PGN':
-                # PGN: HR 和 LR 各自独立的 normalizer
+                # HR/LR 来自独立数值求解器时，其振幅统计可以明显不同。
+                # V3 用 own 保留 LR 自己的 mean/std；hr_interp 保持旧配置行为。
                 normalizer_hr = UnitGaussianNormalizer(train_hr_flat)
                 normalizer_lr = UnitGaussianNormalizer(train_lr_flat)
+
+                if pgn_lr_std_mode == 'hr_interp':
+                    if C_hr != C_lr:
+                        raise ValueError(
+                            "pgn_lr_std_mode='hr_interp' requires equal HR/LR physical "
+                            f"channels, got HR={C_hr}, LR={C_lr}"
+                        )
+                    # 兼容旧 ResShift：把 HR std 插值到 LR 网格。
+                    hr_std_2d = normalizer_hr.std.reshape(H, W, C_hr)
+                    lr_std_interp = torch.nn.functional.interpolate(
+                        hr_std_2d.permute(2, 0, 1).unsqueeze(0),
+                        size=(h, w),
+                        mode='bilinear',
+                        align_corners=False
+                    ).squeeze(0).permute(1, 2, 0).reshape(-1, C_lr)
+                    normalizer_lr.std = lr_std_interp
+                    print('[OceanNPY] PGN LR std mode: HR std interpolated to LR grid')
+                else:
+                    print('[OceanNPY] PGN LR std mode: independent LR statistics')
+                if pgn_align_lr_mean_to_hr:
+                    # ResShift 在归一化域直接把 LR 插值到 HR。若 LR/HR 使用
+                    # 不同的逐点均值，条件场和目标场会落在不同坐标系中。
+                    # 可选地把 HR 均值下采样到 LR 网格，使 patch 训练无需额外
+                    # 携带裁剪坐标也能保持同一套 PGN 参考坐标。
+                    hr_mean_2d = normalizer_hr.mean.reshape(H, W, C_hr)
+                    lr_mean_interp = torch.nn.functional.interpolate(
+                        hr_mean_2d.permute(2, 0, 1).unsqueeze(0),
+                        size=(h, w),
+                        mode='bilinear',
+                        align_corners=False,
+                    ).squeeze(0).permute(1, 2, 0).reshape(-1, C_lr)
+                    normalizer_lr.mean = lr_mean_interp
+                    print('[OceanNPY] PGN LR mean aligned from HR grid')
             else:
                 # GN: 全局标量统计，HR 和 LR 共用同一个
                 normalizer_hr = GaussianNormalizer(train_hr_flat)
@@ -260,12 +304,6 @@ class OceanNPYDataset:
         self.condition_channel_names = []
         condition_contexts = {"train": None, "valid": None, "test": None}
         if data_args.get("append_condition_channels", False):
-            if normalize:
-                raise ValueError(
-                    "append_condition_channels currently requires normalize=false so "
-                    "auxiliary coordinate/time/source channels are not folded into "
-                    "the LR normalizer."
-                )
             self.condition_channel_names = list(
                 data_args.get("condition_channels") or DEFAULT_CONDITION_CHANNELS
             )
@@ -342,9 +380,15 @@ class OceanNPYDataset:
             temporal_supervision_indices=test_temporal_indices,
             condition_context=condition_contexts["test"])
 
-    def _load_var_stack(self, dataset_root, split, resolution, dyn_vars):
+    def _load_var_stack(self, dataset_root, split, resolution, dyn_vars, max_frame=None):
+        """加载并按变量通道堆叠，支持按帧号过滤。"""
         arrays = []
         filenames = None
+
+        def extract_frame_number(filename):
+            """从文件名提取帧号，格式如 S1.COVZ_000083"""
+            match = re.search(r'_(\d+)$', filename)
+            return int(match.group(1)) if match else None
 
         for var in dyn_vars:
             var_dir = os.path.join(dataset_root, split, resolution, var)
@@ -357,6 +401,18 @@ class OceanNPYDataset:
             files = sorted(glob.glob(os.path.join(var_dir, '*.npy')))
             if len(files) == 0:
                 raise FileNotFoundError(f"No .npy files found in {var_dir}")
+
+            # 过滤帧号
+            if max_frame is not None:
+                filtered_files = []
+                for f in files:
+                    basename = os.path.splitext(os.path.basename(f))[0]
+                    frame_num = extract_frame_number(basename)
+                    if frame_num is None or frame_num < max_frame:
+                        filtered_files.append(f)
+                files = filtered_files
+                if len(files) == 0:
+                    raise ValueError(f"No files remain after max_frame={max_frame} filter in {var_dir}")
 
             current_filenames = [
                 os.path.splitext(os.path.basename(f))[0]
@@ -375,9 +431,12 @@ class OceanNPYDataset:
         data = np.stack(arrays, axis=-1)
         return data, filenames or []
 
-    def _load_split(self, dataset_root, split, hr_dyn_vars, lr_dyn_vars):
+    def _load_split(self, dataset_root, split, hr_dyn_vars, lr_dyn_vars, max_frame=None):
         """
         加载某个 split 的 HR 和 LR 数据。
+
+        Args:
+            max_frame: 如果指定，只加载帧号 < max_frame 的文件（从文件名提取帧号）
 
         Returns:
             hr_data: [N, H, W, C] tensor
@@ -385,9 +444,9 @@ class OceanNPYDataset:
             filenames: list[str] 排序后的文件名（不含 .npy 扩展名）
         """
         hr_data, hr_filenames = self._load_var_stack(
-            dataset_root, split, 'hr', hr_dyn_vars)
+            dataset_root, split, 'hr', hr_dyn_vars, max_frame)
         lr_data, lr_filenames = self._load_var_stack(
-            dataset_root, split, 'lr', lr_dyn_vars)
+            dataset_root, split, 'lr', lr_dyn_vars, max_frame)
 
         if hr_filenames != lr_filenames:
             raise ValueError(

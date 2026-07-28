@@ -154,12 +154,19 @@ class ResshiftTrainer(BaseTrainer):
             self.train_sampler.set_epoch(epoch)
         self.model.train()
         for i, batch in enumerate(self.train_loader):
-            # Patch 训练时 batch = (x, y, mask_hr_patch)，否则 (x, y)
-            if len(batch) == 3:
+            # 解包batch: 可能是(x,y), (x,y,mask), 或(x,y,x_seq,y_seq), (x,y,mask,x_seq,y_seq)
+            if len(batch) == 5:
+                x, y, _mask_hr, x_seq, y_seq = batch
+            elif len(batch) == 4:
+                x, y, x_seq, y_seq = batch
+                _mask_hr = None
+            elif len(batch) == 3:
                 x, y, _mask_hr = batch
+                x_seq = y_seq = None
             else:
                 x, y = batch
                 _mask_hr = None
+                x_seq = y_seq = None
             x = x.to(self.device, non_blocking=True)
             y = y.to(self.device, non_blocking=True)
             if _mask_hr is not None:
@@ -285,7 +292,7 @@ class ResshiftTrainer(BaseTrainer):
                         model=model,
                         first_stage_model=None,
                         noise=None,
-                        clip_denoised=None,
+                        clip_denoised=False,  # PGN归一化后数据不在[-1,1]，clip会截断波峰
                         model_kwargs=model_kwargs,
                         denoised_fn=denoised_fn,
                         device=degraded.device,

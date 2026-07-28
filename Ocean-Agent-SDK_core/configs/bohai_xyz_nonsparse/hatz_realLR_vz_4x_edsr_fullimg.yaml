@@ -1,0 +1,68 @@
+data:
+  auto_patch: true
+  dataset_root: /data1/user/lz/wave_movie_new/outputs/hatz_oceannpy_realLR_vz_4x
+  dyn_vars:
+  - Vz
+  hr_dyn_vars:
+  - Vz
+  lr_dyn_vars:
+  - Vz
+  eval_batchsize: 32
+  model_divisor: 1
+  name: OceanNPY
+  normalize: true
+  normalizer_type: PGN
+  patch_size: null
+  sample_factor: 4
+  shape:
+  - 200
+  - 148
+  subset: false
+  subset_ratio: 0.1
+  temporal_window: 1
+  train_batchsize: 16
+  num_workers: 4
+log:
+  log: true
+  log_dir: /data1/user/lz/wave_movie_new/outputs/hatz_realLR_edsr_fullimg_vz_4x
+  verbose: true
+  wandb: false
+  wandb_project: HATZ-realLR-EDSR
+model:
+  hidden_channels: 128
+  in_channels: 1
+  n_res_blocks: 16
+  name: EDSR
+  out_channels: 1
+  upscale_factor: 4
+optimize:
+  lr: 0.0001
+  optimizer: AdamW
+  weight_decay: 0.001
+  loss:
+    l1: 1.0
+    gradient_l1: 0.05
+schedule:
+  gamma: 0.5
+  scheduler: StepLR
+  step_size: 300
+train:
+  ckpt_freq: 100
+  ckpt_max: 2
+  ckpt_path: ''
+  cuda: true
+  device: 0
+  device_ids:
+  - 0
+  distribute: false
+  distribute_mode: DP
+  epochs: 500
+  eval_freq: 25
+  gradient_checkpointing: true
+  load_ckpt: false
+  patience: -1
+  random_seed: 42
+  saving_best: true
+  saving_ckpt: true
+  seed: 42
+  use_amp: true

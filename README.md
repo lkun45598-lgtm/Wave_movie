@@ -1,54 +1,125 @@
-# Wave_movie
+# Wave Movie New
 
-用于分析 Bohai Sea 波场快照数据、导出 PNG/GIF 可视化，并记录 Bohai 波场超分辨率实验代码与轻量结果。
+This is a cleaned working copy for Bohai wavefield reconstruction experiments.
+The current main line is no longer sparse-observation inpainting. It starts from
+data degradation and asks a simpler question first:
 
-## Files
-
-- `analyze_wave_dataset.py`：扫描数据集目录，统计样本数、分量、帧数、节点数和网格信息。
-- `save_wave_movie.py`：按 `S1.* / Total|X|Y|Z / AVS_movie_*.inp` 结构导出单帧 PNG 或时序 GIF。
-- `tests/test_save_wave_movie.py`：覆盖帧排序、筛选逻辑和默认输出命名。
-- `docs/superpowers/specs/2026-04-25-wave-visualization-layout-design.md`：当前可视化排版设计说明。
-- `Ocean-Agent-SDK_core/`：Bohai wavefield SR 训练、推理、数据处理、模型配置和测试代码。
-- `docs/bohai-vz-sparsemask-2x-summary.md`：当前 Vz sparse-mask 2x 实验结论和复现实验命令。
-- `docs/bohai-vz-experiment-log.md`：逐次记录 Bohai Vz 实验过程、输出路径、指标、结论和下一步改进思路。
-- `results/bohai_vz_sparsemask2x_compare_residual_active_missing/`：轻量指标汇总、对比曲线和代表性可视化图。
-- `Ocean-Agent-SDK_core/configs/bohai_xyz_2x/bohai_vz_sparsemask_2x_temporal3dunet_masked_observed_gpu0.yaml`：新增的 Vz 稀疏观测重建实验配置，使用 active-missing loss、观测点一致性 loss 和推理阶段观测硬约束。
-
-## Usage
-
-分析数据集：
-
-```bash
-python analyze_wave_dataset.py /data/Bohai_Sea/To_ZGT_wave_movie
+```text
+HR wavefield -> physically reasonable LR generation -> interpolation/upsampling baseline -> model reconstruction
 ```
 
-导出单帧 PNG：
+The legacy sparse-mask setup is kept only as reference documentation under
+`legacy_sparsemask_results/`.
+
+## What Is Included
+
+- `Ocean-Agent-SDK_core/scripts/preprocess_bohai_wave_xyz.py`
+  - Converts Bohai AVS X/Y/Z wave snapshots into the OceanNPY layout.
+  - Supports non-sparse LR generation with `block_mean`, `point`, and
+    `anti_alias_point`.
+  - Still contains `sparse_mask` for legacy reproducibility, but it should not
+    be the default path for new experiments.
+- `Ocean-Agent-SDK_core/scripts/ocean-SR-training-masked/`
+  - Core training framework, datasets, trainers, losses, and model definitions.
+  - Despite the directory name, it can train ordinary LR-to-HR SR when LR/HR
+    variables are configured as `Vx/Vy/Vz`.
+- `Ocean-Agent-SDK_core/configs/bohai_xyz_4x/`
+  - Existing non-sparse Bohai XYZ 4x training configs used as a starting point.
+- `plot/`
+  - Core plotting and spectral-analysis scripts copied from the previous repo.
+- `tools/`
+  - New lightweight scripts for inspecting data degradation before training.
+
+## What Is Not Included
+
+- No large `testouts/` checkpoints or prediction arrays.
+- No PPT/PDF/reference screenshots.
+- No temporary smoke/style plotting output directories.
+- No Python cache directories.
+
+## Recommended First Step: Inspect Data Degradation
+
+Before training another model, compare how different LR generation methods alter
+the wavefield:
 
 ```bash
-python save_wave_movie.py \
-  --dataset-root /data/Bohai_Sea/To_ZGT_wave_movie \
-  --case S1.ABAZ \
-  --component Total \
-  --frame 50 \
-  --save-png
+cd /data1/user/lz/wave_movie_new
+python tools/compare_bohai_downsample_methods.py \
+  --source-root /data/Bohai_Sea/To_ZGT_wave_movie \
+  --output-dir outputs/downsample_preview_scale4 \
+  --scale 4 \
+  --methods block_mean point anti_alias_point \
+  --max-samples 3 \
+  --component Vz
 ```
 
-导出完整 GIF：
+This creates:
+
+- HR field.
+- LR field upsampled back to HR size.
+- Absolute error map.
+- `metrics.csv` with RMSE, MAE, PSNR, and SSIM if `skimage` is available.
+
+Use this first to decide whether `point`, `anti_alias_point`, or `block_mean`
+is the most scientifically reasonable degradation for the target experiment.
+
+## Full Non-Sparse Preprocessing
+
+After selecting a degradation method, generate the full OceanNPY dataset:
 
 ```bash
-python save_wave_movie.py \
-  --dataset-root /data/Bohai_Sea/To_ZGT_wave_movie \
-  --case S1.ABAZ \
-  --component Total \
-  --start 1 \
-  --end 100 \
-  --fps 8 \
-  --save-gif
+python Ocean-Agent-SDK_core/scripts/preprocess_bohai_wave_xyz.py \
+  --source-root /data/Bohai_Sea/To_ZGT_wave_movie \
+  --output-root /data/Bohai_Sea/process_data_antialias_point_4x \
+  --scale 4 \
+  --downsample-method anti_alias_point \
+  --train-ratio 0.8 \
+  --valid-ratio 0.1 \
+  --workers 8 \
+  --overwrite
 ```
 
-## Notes
+For quick smoke tests:
 
-- 默认数据集根目录是 `/data/Bohai_Sea/To_ZGT_wave_movie`。
-- 可视化输出默认写到 `visualizations/`，该目录已在 `.gitignore` 中排除，不会推送到仓库。
-- SR 训练数据默认位于 `/data/Bohai_Sea/process_data_sparsemask_2x`，完整预测、checkpoint 和 17GB 级 `testouts/` 不纳入 Git；仓库只保留可复现实验配置和轻量结果摘要。
-- 当前下一步 SR 改进优先验证 `Vz_sparse + Vz_interp + mask_observed` 的稀疏观测任务构造，而不是继续盲目替换模型。
+```bash
+python Ocean-Agent-SDK_core/scripts/preprocess_bohai_wave_xyz.py \
+  --source-root /data/Bohai_Sea/To_ZGT_wave_movie \
+  --output-root outputs/smoke_process_data_antialias_point_4x \
+  --scale 4 \
+  --downsample-method anti_alias_point \
+  --max-cases 2 \
+  --max-frames 5 \
+  --workers 2 \
+  --overwrite
+```
+
+## Current Experiment Boundary
+
+The old sparse-mask task was:
+
+```text
+same-grid sparse observations + interpolation + mask -> full HR field
+```
+
+The new intended task is:
+
+```text
+lower-resolution wavefield grid -> full-resolution wavefield grid
+```
+
+This means the default LR variables should be:
+
+```yaml
+lr_dyn_vars: [Vx, Vy, Vz]
+hr_dyn_vars: [Vx, Vy, Vz]
+sample_factor: 2 or 4
+upscale_factor: 2 or 4
+```
+
+Do not use these sparse-mask channels for the new main experiment:
+
+```yaml
+Vx_sparse, Vx_interp, Vy_sparse, Vy_interp, Vz_sparse, Vz_interp, mask_observed
+```
+
+They are only for reproducing the previous inpainting-style study.

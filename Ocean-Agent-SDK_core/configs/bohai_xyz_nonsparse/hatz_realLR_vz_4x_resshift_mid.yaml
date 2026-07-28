@@ -1,0 +1,133 @@
+model:
+  name: Resshift
+  in_channels: 1
+  out_channels: 1
+  channel_mults:
+    - 1
+    - 2
+    - 2
+    - 4
+resshift:
+  model:
+    target: models.resshift.models.unet.UNetModelSwin
+    ckpt_path: null
+    params:
+      image_size: 64
+      in_channels: 1
+      model_channels: 96
+      out_channels: 1
+      attention_resolutions:
+        - 64
+        - 32
+        - 16
+        - 8
+      dropout: 0
+      channel_mult:
+        - 1
+        - 2
+        - 2
+        - 4
+      num_res_blocks:
+        - 1
+        - 1
+        - 1
+        - 1
+      conv_resample: true
+      dims: 2
+      use_fp16: false
+      num_head_channels: 32
+      use_scale_shift_norm: true
+      resblock_updown: false
+      swin_depth: 1
+      swin_embed_dim: 96
+      window_size: 8
+      mlp_ratio: 4
+      cond_lq: true
+      lq_size: 64
+      cond_mask: false
+  diffusion:
+    target: models.resshift.models.script_util.create_gaussian_diffusion
+    params:
+      sf: 4
+      schedule_name: exponential
+      schedule_kwargs:
+        power: 0.3
+      etas_end: 0.99
+      steps: 15
+      min_noise_level: 0.04
+      kappa: 2.0
+      weighted_mse: false
+      predict_type: xstart
+      timestep_respacing: null
+      scale_factor: 1.0
+      normalize_input: false
+      latent_flag: false
+      diffusion_loss_norm: mse
+data:
+  name: OceanNPY
+  dataset_root: /data1/user/lz/wave_movie_new/outputs/hatz_oceannpy_realLR_vz_4x_mid
+  sample_factor: 4
+  shape:
+    - 200
+    - 148
+  train_batchsize: 4
+  eval_batchsize: 4
+  train_ratio: 0.8
+  valid_ratio: 0.1
+  test_ratio: 0.1
+  subset: false
+  subset_ratio: 0.1
+  normalize: true
+  normalizer_type: PGN
+  dyn_vars:
+    - Vz
+  hr_dyn_vars:
+    - Vz
+  lr_dyn_vars:
+    - Vz
+  temporal_window: 1
+  patch_size: null
+  auto_patch: true
+  model_divisor: 64
+  num_workers: 4
+train:
+  random_seed: 42
+  cuda: true
+  device: 0
+  epochs: 200
+  patience: -1
+  eval_freq: 20
+  saving_best: true
+  load_ckpt: false
+  ckpt_path: ''
+  saving_ckpt: true
+  ckpt_freq: 50
+  ckpt_max: 2
+  distribute: false
+  distribute_mode: DP
+  device_ids:
+    - 0
+  seed: 42
+  use_amp: false
+  gradient_checkpointing: true
+  nan_guard: true
+optimize:
+  optimizer: AdamW
+  lr: 5.0e-05
+  weight_decay: 0.001
+  grad_clip: 1.0
+  resshift_aux_loss_weight: 0.2
+  loss:
+    l1: 1.0
+    gradient_l1: 0.05
+    fft_hf_l1: 0.05
+schedule:
+  scheduler: StepLR
+  step_size: 300
+  gamma: 0.5
+log:
+  verbose: true
+  log: true
+  log_dir: /data1/user/lz/wave_movie_new/outputs/hatz_realLR_resshift_pad_vz_4x
+  wandb: false
+  wandb_project: HATZ-realLR-ResShift

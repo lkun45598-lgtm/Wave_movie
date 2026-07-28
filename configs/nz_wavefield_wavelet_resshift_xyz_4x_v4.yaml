@@ -1,0 +1,244 @@
+config: /data1/user/lz/wave_movie_new/configs/nz_wavefield_wavelet_resshift_xyz_4x_v4.yaml
+data:
+  append_condition_channels: true
+  auto_patch: true
+  condition_channels:
+  - x_norm
+  - y_norm
+  - t_norm
+  - source_dx_norm
+  - source_dy_norm
+  - source_r_norm
+  dataset_root: /data1/user/lz/wave_movie_new/outputs/datasets/nz_wavefield_xyz_4x_eventsplit_aligned_offset2_f5to79_seed42
+  dyn_vars:
+  - Vx
+  - Vy
+  - Vz
+  eval_batchsize: 64
+  hr_dyn_vars:
+  - Vx
+  - Vy
+  - Vz
+  lr_dyn_vars:
+  - Vx
+  - Vy
+  - Vz
+  max_frame: 80
+  model_divisor: 64
+  name: OceanNPY
+  normalize: true
+  normalizer_type: PGN
+  num_workers: 8
+  patch_size: 64
+  pgn_align_lr_mean_to_hr: false
+  pgn_lr_std_mode: own
+  sample_factor: 4
+  shape:
+  - 200
+  - 148
+  source_coordinate_mode: lonlat
+  source_info_path: "/data/Wavefield-modeling/数据信息.txt"
+  source_utm_zone: 60
+  subset: false
+  temporal_window: 1
+  train_batchsize: 64
+evaluation:
+  expected_test_events: 23
+  expected_test_samples: 1725
+  structure_metrics: true
+log:
+  log: true
+  log_dir: /data1/user/lz/wave_movie_new/outputs/nz_wavefield_wavelet_resshift_xyz_4x_v4_pending
+  verbose: true
+  wandb: false
+  wandb_project: NZ-Wavefield-PCWG-ResShift-XYZ-V4
+mode: train
+model:
+  channel_mults:
+  - 1
+  - 2
+  - 2
+  - 4
+  in_channels: 3
+  name: WaveletResshiftV4
+  out_channels: 3
+optimize:
+  grad_clip: 1.0
+  loss:
+    l1: 1.0
+  lr: 5.0e-05
+  optimizer: AdamW
+  resshift_aux_loss_weight: 1.0
+  weight_decay: 0.001
+pcwg_schedule:
+  status: provisional
+  selection_method: validation_only_zscore_fidelity
+  selection_file: null
+  selected_candidate: null
+  candidates:
+    S0: {steps: 15, power: 0.3, kappa: 1.5}
+    S1: {steps: 15, power: 1.0, kappa: 1.5}
+    S2: {steps: 15, power: 2.0, kappa: 1.5}
+    S3: {steps: 10, power: 1.0, kappa: 1.5}
+    S4: {steps: 10, power: 2.0, kappa: 1.5}
+resshift:
+  diffusion:
+    params:
+      diffusion_loss_norm: mse
+      etas_end: 0.99
+      kappa: 1.5
+      latent_flag: false
+      min_noise_level: 0.04
+      normalize_input: false
+      predict_type: xstart
+      scale_factor: 1.0
+      schedule_kwargs:
+        power: 0.3
+      schedule_name: exponential
+      sf: 4
+      steps: 15
+      timestep_respacing: null
+      weighted_mse: false
+    target: models.resshift.models.script_util.create_gaussian_diffusion
+  model:
+    ckpt_path: null
+    params:
+      attention_resolutions:
+      - 32
+      - 16
+      - 8
+      - 4
+      channel_mult:
+      - 1
+      - 2
+      - 2
+      - 4
+      cond_lq: true
+      cond_mask: false
+      conv_resample: true
+      dims: 2
+      dropout: 0
+      enable_direction_bias: true
+      enable_joint_mixers: true
+      enable_wavefront_attention: true
+      image_size: 32
+      in_channels: 12
+      lq_channels: 18
+      lq_size: 32
+      mlp_ratio: 4
+      model_channels: 96
+      num_head_channels: 32
+      num_res_blocks:
+      - 2
+      - 2
+      - 2
+      - 2
+      out_channels: 12
+      resblock_updown: false
+      swin_depth: 2
+      swin_embed_dim: 96
+      use_fp16: false
+      use_scale_shift_norm: true
+      wavefront_active_ratio: 0.05
+      wavefront_coherence_floor: 0.05
+      wavefront_num_heads: 3
+      wavefront_overlap_ratio: 0.5
+      wavefront_window_size: 8
+      wavelet_aux_channels: 6
+      wavelet_channels_per_band: 3
+      window_size: 8
+    target: models.resshift.models.wavefront_v4.UNetModelSwinWaveletV4
+schedule:
+  gamma: 0.5
+  scheduler: StepLR
+  step_size: 80
+train:
+  ckpt_freq: 40
+  ckpt_max: 3
+  ckpt_path: ''
+  cuda: true
+  device: 0
+  device_ids:
+  - 0
+  - 1
+  - 2
+  - 3
+  distribute: true
+  distribute_mode: DDP
+  epochs: 160
+  eval_freq: 10
+  gradient_checkpointing: true
+  load_ckpt: false
+  local_rank: 0
+  nan_guard: true
+  patience: -1
+  random_seed: 42
+  rank: 0
+  saving_best: true
+  saving_ckpt: true
+  saving_name: nz_wavefield_pcwg_resshift_xyz_4x_v4_offset2_f5to79
+  saving_path: /data1/user/lz/wave_movie_new/outputs/nz_wavefield_pcwg_resshift_xyz_4x_v4_pending
+  seed: 42
+  use_amp: true
+  world_size: 4
+wavefront_v4:
+  coherence_weight: 0.003
+  loss_delay_epochs: 5
+  loss_warmup_epochs: 15
+  phase_weight: 0.002
+  polarization_weight: 0.001
+  pretrained_v3_path: /data1/user/lz/wave_movie_new/outputs/nz_wavefield_wavelet_resshift_xyz_4x_v3_offset2_f5to79_20260727_040452/best_model.pth
+wavelet:
+  amplitude_min_std: 0.001
+  amplitude_weight: 0.0
+  auxiliary_channels:
+  - 3
+  - 4
+  - 5
+  - 6
+  - 7
+  - 8
+  band_weights:
+  - 1.0
+  - 1.0
+  - 1.0
+  - 1.0
+  direct_aux_weights: true
+  eps: 1.0e-06
+  mean:
+  - 1.7946949482094965e-11
+  - -3.0698427740810663e-12
+  - -5.998408020291279e-11
+  - -3.269471846034655e-11
+  - 3.133962186985251e-11
+  - -5.583790808200151e-12
+  - 3.425875902407505e-11
+  - -2.2988961428938026e-11
+  - -3.323813099753714e-11
+  - -6.986607126169275e-11
+  - -1.1867683918920235e-11
+  - -4.478431167576069e-11
+  physical_channels:
+  - 0
+  - 1
+  - 2
+  pixel_weight: 1.0
+  relative_l2_min_rms: 0.05
+  relative_l2_weight: 0.05
+  sobolev_min_rms: 0.05
+  sobolev_relative_weight: 0.0
+  standardize: true
+  stats_ready: true
+  std:
+  - 1.8324306011199951
+  - 1.8191841840744019
+  - 1.8076074123382568
+  - 0.4696398079395294
+  - 0.6919423937797546
+  - 0.6386665105819702
+  - 0.5649067759513855
+  - 0.34618666768074036
+  - 0.5019413828849792
+  - 0.15270717442035675
+  - 0.14747320115566254
+  - 0.16686466336250305

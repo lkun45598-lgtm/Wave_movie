@@ -1,0 +1,77 @@
+model:
+  name: EDSR
+  in_channels: 3
+  out_channels: 3
+  hidden_channels: 128
+  n_res_blocks: 16
+  upscale_factor: 4
+data:
+  name: OceanNPY
+  dataset_root: /data1/user/lz/wave_movie_new/outputs/smoke_process_data_antialias_point_4x
+  sample_factor: 4
+  shape:
+    - 200
+    - 148
+  train_batchsize: 4
+  eval_batchsize: 4
+  train_ratio: 0.8
+  valid_ratio: 0.1
+  test_ratio: 0.1
+  subset: false
+  subset_ratio: 0.1
+  normalize: true
+  normalizer_type: PGN
+  dyn_vars:
+    - Vx
+    - Vy
+    - Vz
+  hr_dyn_vars:
+    - Vx
+    - Vy
+    - Vz
+  lr_dyn_vars:
+    - Vx
+    - Vy
+    - Vz
+  patch_size: 64
+  auto_patch: true
+  model_divisor: 1
+  num_workers: 2
+train:
+  random_seed: 42
+  cuda: true
+  device: 0
+  epochs: 5
+  patience: -1
+  eval_freq: 1
+  saving_best: true
+  load_ckpt: false
+  ckpt_path: ''
+  saving_ckpt: false
+  ckpt_freq: 5
+  ckpt_max: 2
+  distribute: false
+  distribute_mode: DP
+  device_ids:
+    - 0
+  seed: 42
+  use_amp: true
+  gradient_checkpointing: false
+  nan_guard: true
+optimize:
+  optimizer: AdamW
+  lr: 0.001
+  weight_decay: 0.001
+  grad_clip: 1.0
+  loss:
+    l1: 1.0
+schedule:
+  scheduler: StepLR
+  step_size: 300
+  gamma: 0.5
+log:
+  verbose: true
+  log: true
+  log_dir: /data1/user/lz/wave_movie_new/outputs/train_edsr_antialias_point_smoke
+  wandb: false
+  wandb_project: OceanSR-Bohai-NonSparse-Smoke
