@@ -175,7 +175,7 @@ _EPSILON = np.finfo(np.float64).eps
 
 
 def _csi_key(threshold_fraction):
-    scaled = int(round(float(threshold_fraction) * 1000.0))
+    scaled = int(round(float(threshold_fraction) * 100.0))
     return f"csi_{scaled:03d}"
 
 
@@ -185,8 +185,8 @@ def validate_csi_thresholds(thresholds):
         raise ValueError("at least one CSI threshold is required")
     if any(not np.isfinite(value) or not 0.0 < value < 1.0 for value in values):
         raise ValueError("CSI thresholds must be finite fractions between zero and one")
-    if any(abs(value * 1000.0 - round(value * 1000.0)) > 1e-9 for value in values):
-        raise ValueError("CSI thresholds must be representable to three decimal places")
+    if any(abs(value * 100.0 - round(value * 100.0)) > 1e-9 for value in values):
+        raise ValueError("CSI thresholds must use whole percentage points")
     ordered = tuple(sorted(values))
     if len(set(ordered)) != len(ordered):
         raise ValueError("CSI thresholds must be unique")
@@ -372,8 +372,8 @@ Requirements:
 - Use `skimage.metrics.structural_similarity` with the HR component range.
 - Preserve existing spectral band boundaries and formulas.
 - Format threshold `0.05` as `csi_005`, `0.10` as `csi_010`, and `0.20` as
-  `csi_020`; reject fractions that cannot be represented unambiguously to
-  three decimal places.
+  `csi_020`; reject fractions that do not use whole percentage-point
+  increments.
 - Return only built-in `float` values so the result is JSON serializable.
 - Return finite values for all supported degenerate inputs.
 

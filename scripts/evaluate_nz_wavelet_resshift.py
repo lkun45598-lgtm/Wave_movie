@@ -15,8 +15,15 @@ from tqdm import tqdm
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 TRAINING_DIR = PROJECT_ROOT / "wavelet_resshift"
+sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(TRAINING_DIR))
 
+from wavelet_resshift.evaluation.physical_metrics import (  # noqa: E402
+    DEFAULT_CSI_THRESHOLDS,
+    compute_sample_metrics,
+    metric_configuration,
+    validate_csi_thresholds,
+)
 from utils.helper import load_config, set_seed  # noqa: E402
 from trainers import _trainer_dict  # noqa: E402
 
@@ -99,62 +106,6 @@ def apply_schedule_override(args, steps=None, power=None, kappa=None):
     if kappa is not None:
         params["kappa"] = float(kappa)
     return args
-
-
-def correlation(prediction, target):
-    prediction = prediction.reshape(-1)
-    target = target.reshape(-1)
-    if prediction.std() < 1e-12 or target.std() < 1e-12:
-        return 0.0
-    return float(np.corrcoef(prediction, target)[0, 1])
-
-
-def spectral_relative_errors(prediction, target):
-    height, width = target.shape
-    fy = np.fft.fftfreq(height)[:, None]
-    fx = np.fft.rfftfreq(width)[None, :]
-    radius = np.sqrt(fy * fy + fx * fx)
-    pred_power = np.abs(np.fft.rfft2(prediction, norm="ortho")) ** 2
-    target_power = np.abs(np.fft.rfft2(target, norm="ortho")) ** 2
-    bands = {
-        "spectral_low": radius < 0.15,
-        "spectral_mid": (radius >= 0.15) & (radius < 0.30),
-        "spectral_high": radius >= 0.30,
-    }
-    errors = {}
-    for name, mask in bands.items():
-        denominator = float(target_power[mask].sum())
-        numerator = float(np.abs(pred_power[mask] - target_power[mask]).sum())
-        errors[name] = numerator / max(denominator, 1e-20)
-    return errors
-
-
-def sample_metrics(prediction, target):
-    records = []
-    for channel in range(target.shape[-1]):
-        pred_channel = np.asarray(prediction[..., channel], dtype=np.float64)
-        target_channel = np.asarray(target[..., channel], dtype=np.float64)
-        mse = float(np.mean((pred_channel - target_channel) ** 2))
-        rmse = float(np.sqrt(mse))
-        data_range = float(target_channel.max() - target_channel.min())
-        target_std = float(target_channel.std())
-        record = {
-            "psnr": (
-                float("inf")
-                if mse == 0.0
-                else float(20.0 * np.log10(data_range / rmse))
-                if data_range > 0.0
-                else 0.0
-            ),
-            "corr": correlation(pred_channel, target_channel),
-            "rmse": rmse,
-            "std_ratio": (
-                float(pred_channel.std() / target_std) if target_std >= 1e-12 else 0.0
-            ),
-        }
-        record.update(spectral_relative_errors(pred_channel, target_channel))
-        records.append(record)
-    return records
 
 
 def summarize(records):
@@ -276,6 +227,17 @@ def main():
         ),
     )
     parser.add_argument(
+        "--csi-thresholds",
+        nargs="+",
+        type=float,
+        default=list(DEFAULT_CSI_THRESHOLDS),
+        metavar="FRACTION",
+        help=(
+            "CSI event thresholds as fractions of each HR component's "
+            "absolute peak (default: 0.05 0.10 0.20)."
+        ),
+    )
+    parser.add_argument(
         "--seed-offset",
         type=int,
         default=0,
@@ -327,6 +289,7 @@ def main():
         and cli.frame_max_exclusive <= cli.frame_min
     ):
         raise ValueError("--frame-max-exclusive must be greater than --frame-min")
+    csi_thresholds = validate_csi_thresholds(cli.csi_thresholds)
     regimes = [parse_frame_regime(value) for value in cli.frame_regime]
 
     trainer, inference_seed = build_trainer(
@@ -375,7 +338,13 @@ def main():
     with torch.no_grad():
         for index in tqdm(indices, desc="Wavelet ResShift physical evaluation"):
             result = reconstruct_sample(trainer, dataset, index)
-            records.append(sample_metrics(result["sr"], result["hr"]))
+            records.append(
+                compute_sample_metrics(
+                    result["sr"],
+                    result["hr"],
+                    csi_thresholds,
+                )
+            )
             filenames.append(str(dataset.filenames[index]))
             if structure_aggregator is not None:
                 structure_metrics = compute_wavefront_structure_metrics(
@@ -397,6 +366,7 @@ def main():
         "sample_indices": indices,
         "sample_filenames": filenames,
         "metrics": summarize(records),
+        "metric_configuration": metric_configuration(csi_thresholds),
         "frame_filter": {
             "min_inclusive": cli.frame_min,
             "max_exclusive": cli.frame_max_exclusive,

@@ -65,8 +65,9 @@ respectively. The Critical Success Index is
 
 The command-line option `--csi-thresholds` accepts one or more fractional
 thresholds and defaults to `0.05 0.10 0.20`. Threshold values must be strictly
-between zero and one. Each output JSON records the configured fractions and
-the fact that they are relative to the per-sample, per-component HR peak.
+between zero and one and use whole percentage-point increments. Each output
+JSON records the configured fractions and the fact that they are relative to
+the per-sample, per-component HR peak.
 
 For a zero-amplitude HR field, CSI is `1.0` when the prediction is also zero
 within numerical tolerance and `0.0` otherwise. This keeps the JSON standards
@@ -74,16 +75,18 @@ compliant and avoids undefined or non-finite output values.
 
 ## Degenerate Inputs
 
-- Identical fields have zero MSE, MAE, and RMSE, infinite mathematical PSNR,
-  and SSIM equal to one. JSON output uses a finite PSNR ceiling derived from
-  machine precision so that serialization remains standards compliant.
+- Identical non-constant fields have zero MSE, MAE, and RMSE, infinite
+  mathematical PSNR, and SSIM equal to one. JSON output uses a finite PSNR
+  ceiling derived from machine precision so that serialization remains
+  standards compliant.
 - A constant HR field has zero dynamic range. PSNR is reported as zero unless
   the fields are identical; SSIM uses a numerically safe data range.
 - Correlation is zero when either field has negligible standard deviation.
 - Standard-deviation ratio is zero when the HR standard deviation is
   negligible.
-- Inputs must have identical `H x W x C` shapes and contain only finite values.
-  Invalid inputs raise a descriptive `ValueError` before aggregation.
+- Inputs must have identical `H x W x C` shapes, spatial dimensions of at
+  least `3 x 3`, and only finite values. Invalid inputs raise a descriptive
+  `ValueError` before aggregation.
 
 ## Output Structure
 
