@@ -26,14 +26,56 @@ The best run uses the registry name `WaveletResshiftV4` and the actual V5 networ
 
 ## Verified Best-Run Results
 
-Metrics were computed from 500 decoded full-field test samples.
+The general physical evaluator reports metrics from 500 decoded full-field test
+samples. Its machine-readable report is available at
+`results/metrics/physical_metrics_test500.json`.
 
 | Scope | PSNR (dB) | Correlation | RMSE | Standard-deviation ratio |
 |---|---:|---:|---:|---:|
 | All channels | 35.3965 | 0.8953 | 6.6737 × 10⁻⁴ | 0.8142 |
 | `Vy` | 35.9020 | 0.9157 | 5.3848 × 10⁻⁴ | 0.8200 |
 
-The full machine-readable report is available in `results/metrics/physical_metrics_test500.json`.
+The evaluator also supports optional wavefront structure metrics through
+`--structure-metrics`.
+
+## Full-Test WDM-Paper Evaluation
+
+The repository also includes the completed full-test-set comparison used for
+the paper-style model table. It evaluates all 1,265 held-out samples in
+decoded physical space, averages each metric over `Vx`, `Vy`, and `Vz`, and
+uses the same fixed global amplitude statistics for every method.
+
+`WDM-paper metrics` describes the evaluation protocol adapted from Yi et al.
+(2026); it is not an additional model. The compared methods are Bicubic, EDM,
+FNO, U-Net, and Wavelet-ResShift v5.
+
+| Method | MAE ↓ | RMSE ↓ | PSNR ↑ | SSIM ↑ | CSI ↑ | HIMSE ↓ | Spectral Error ↓ |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Bicubic | 0.002060 | 0.004734 | 29.303 | 0.6746 | 0.1944 | 6.22 × 10⁻⁴ | 1.0011 |
+| EDM | 0.000349 | 0.000932 | 43.755 | 0.9593 | 0.4618 | 5.73 × 10⁻⁵ | 0.6010 |
+| FNO | 0.000552 | 0.001493 | 39.546 | 0.9017 | 0.0823 | 1.42 × 10⁻⁴ | 1.3252 |
+| U-Net | 0.000342 | 0.001017 | 43.009 | 0.9593 | 0.3781 | 7.88 × 10⁻⁵ | 0.8920 |
+| **Wavelet-ResShift v5** | **0.000267** | **0.000668** | **46.458** | **0.9726** | **0.5633** | **2.40 × 10⁻⁵** | **0.4319** |
+
+The complete WDM-paper metric set contains MAE, MSE, RMSE, fixed-range PSNR,
+7 × 7-window SSIM, multi-threshold CSI, high-intensity MSE (HIMSE), absolute
+amplitude quantile errors at P68.3/P93.6/P97.5, and radially averaged
+log-power-spectrum error. CSI uses the global absolute-amplitude P90, P95, and
+P99 thresholds; HIMSE uses P99. The threshold values are stored in
+`results/metrics/wdm_paper/threshold_stats.npy`.
+
+The release includes the original summary and per-sample artifacts:
+
+- `results/metrics/wdm_paper/wdm_eval_results.json`
+- `results/metrics/wdm_paper/bicubic_results.json`
+- `results/metrics/wdm_paper/full_eval_console_output.txt`
+- `results/metrics/wdm_paper/per_sample_*.npz` (1,265 samples per component)
+- `results/metrics/wdm_paper/threshold_stats.npy`
+
+The implementation is shared by
+`wavelet_resshift/evaluation/wdm_metrics.py`,
+`scripts/evaluate_wdm_paper_metrics.py`, and
+`scripts/evaluate_bicubic_wdm_metrics.py`.
 
 ### Runtime Record
 
@@ -69,7 +111,7 @@ configs/                Portable EDM, FNO, U-Net, and Wavelet-ResShift configs
 docs/                   Dataset, results, and reproducibility notes
 results/                Final metrics, logs, samples, metadata, and figures
 scripts/                Training, inference, evaluation, and plotting entry points
-wavelet_resshift/       Lean training framework and model implementations
+wavelet_resshift/       Lean training framework, models, and evaluation modules
 ```
 
 ## Installation
@@ -105,6 +147,21 @@ python main.py --config ../configs/nz_wavefield_unet2d_xyz_4x_f5to59.yaml
 Update `data.dataset_root`, `log.log_dir`, and `train.saving_path` in the selected baseline configuration for the local environment. Use `main_ddp.py` through `torchrun` for distributed training.
 
 ## Evaluation and Plotting
+
+`results/metrics/wdm_paper/` contains the completed full-test WDM-paper
+results. To reproduce them, restore the corresponding external run directories
+and checkpoints listed in `MODEL_WEIGHTS.md`, then run:
+
+```bash
+python scripts/evaluate_wdm_paper_metrics.py
+python scripts/evaluate_bicubic_wdm_metrics.py
+```
+
+These commands write to `results/metrics/wdm_paper/`. They require the
+dataset paths and model run directories that are intentionally excluded from
+the release repository.
+
+For the general single-model physical evaluator:
 
 ```bash
 python scripts/evaluate_nz_wavelet_resshift.py \

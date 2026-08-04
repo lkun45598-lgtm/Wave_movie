@@ -11,6 +11,17 @@ The metric implementation is model-independent so that Bicubic interpolation,
 EDM, FNO, U-Net, and Wavelet-ResShift predictions can be evaluated with the
 same definitions.
 
+The repository contains two explicitly named evaluation protocols:
+
+- The general evaluator in `wavelet_resshift/evaluation/physical_metrics.py`
+  uses per-sample HR ranges and per-sample CSI thresholds for diagnostic
+  single-model analysis.
+- The paper-comparison evaluator in
+  `wavelet_resshift/evaluation/wdm_metrics.py` uses one fixed global
+  amplitude range and global P90/P95/P99 thresholds for all methods. The
+  completed 1,265-sample results in
+  `results/metrics/wdm_paper/` use this second protocol.
+
 ## Architecture
 
 The physical metric definitions live in
@@ -26,6 +37,10 @@ maintaining duplicate metric formulas.
 The training-time module `wavelet_resshift/utils/metrics.py` remains unchanged.
 This preserves the established normalized-tensor and masked-metric behavior
 used by existing training runs.
+
+The two protocols must not be mixed when comparing numerical values. The
+WDM-paper protocol is the authoritative source for the five-model table in the
+main README.
 
 ## Metric Definitions
 
@@ -111,5 +126,8 @@ The implementation is verified with temporary synthetic arrays before release:
 5. The existing evaluation script imports successfully and exposes the new
    threshold argument without loading a checkpoint.
 
-The current 500-sample result file is not modified until the complete physical
-evaluation is explicitly rerun.
+The general 500-sample result file remains unchanged. The completed full-test
+WDM-paper result is stored separately in
+`results/metrics/wdm_paper/wdm_eval_results.json` and
+`results/metrics/wdm_paper/bicubic_results.json`, with per-sample arrays in
+the same directory.

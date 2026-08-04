@@ -11,6 +11,25 @@
 
 The standard-deviation ratio measures reconstructed amplitude variability relative to HR. Values below one indicate that the reconstruction is smoother or lower-amplitude on average than the reference.
 
+## Full-Test WDM-Paper Comparison
+
+The completed paper-style evaluation covers all 1,265 held-out samples in
+decoded physical space and averages each metric over `Vx`, `Vy`, and `Vz`.
+`WDM-paper` refers to the metric protocol, not an additional model.
+
+| Method | MAE | RMSE | PSNR | SSIM | CSI | HIMSE | Spectral error |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Bicubic | 0.002060 | 0.004734 | 29.303 | 0.6746 | 0.1944 | 6.22 × 10⁻⁴ | 1.0011 |
+| EDM | 0.000349 | 0.000932 | 43.755 | 0.9593 | 0.4618 | 5.73 × 10⁻⁵ | 0.6010 |
+| FNO | 0.000552 | 0.001493 | 39.546 | 0.9017 | 0.0823 | 1.42 × 10⁻⁴ | 1.3252 |
+| U-Net | 0.000342 | 0.001017 | 43.009 | 0.9593 | 0.3781 | 7.88 × 10⁻⁵ | 0.8920 |
+| **Wavelet-ResShift v5** | **0.000267** | **0.000668** | **46.458** | **0.9726** | **0.5633** | **2.40 × 10⁻⁵** | **0.4319** |
+
+The machine-readable summaries are
+`results/metrics/wdm_paper/wdm_eval_results.json` and
+`results/metrics/wdm_paper/bicubic_results.json`. Per-sample values for all
+five methods are stored in `results/metrics/wdm_paper/per_sample_*.npz`.
+
 ## Five-Model Qualitative Figure
 
 `results/figures/S1.HNCZ_Vy_frame30_five_model_qualitative_horizontal.png` uses case `S1.HNCZ`, component `Vy`, frame 30 (`t = 120 s`). It contains:

@@ -1,0 +1,68 @@
+[OceanNPY] predict_only disabled because normalize=true requires train statistics
+[OceanNPY] HR mask: 29600/29600 ocean pixels (0 land, 0.0%)
+[OceanNPY] LR mask: 1850/1850 ocean pixels (0 land, 0.0%)
+[OceanNPY] Static mask: loaded from static_variables/*/*mask*.npy
+[OceanNPY] Train: HR torch.Size([5995, 200, 148, 3]), LR torch.Size([5995, 50, 37, 3])
+[OceanNPY] Valid: HR torch.Size([1265, 200, 148, 3]), LR torch.Size([1265, 50, 37, 3])
+[OceanNPY] Test:  HR torch.Size([1265, 200, 148, 3]), LR torch.Size([1265, 50, 37, 3])
+[OceanNPY] PGN LR std mode: independent LR statistics
+[OceanNPY] Normalizer type: PGN
+[OceanNPY] HR normalizer: mean/std shape torch.Size([29600, 3])
+[OceanNPY] LR normalizer: mean/std shape torch.Size([1850, 3])
+[OceanNPY] Condition channels appended at __getitem__: ['x_norm', 'y_norm', 't_norm', 'source_dx_norm', 'source_dy_norm', 'source_r_norm'] (+6 LR channels)
+[OceanNPY] Patch training: HR patch 64x64, LR patch 16x16
+[OceanNPY] valid 网格切片: 6 patches (192x128 / 200x148, 覆盖率 83.0%)
+[OceanNPY] test 网格切片: 6 patches (192x128 / 200x148, 覆盖率 83.0%)
+[OceanNPY] predict_only disabled because normalize=true requires train statistics
+[OceanNPY] HR mask: 29600/29600 ocean pixels (0 land, 0.0%)
+[OceanNPY] LR mask: 1850/1850 ocean pixels (0 land, 0.0%)
+[OceanNPY] Static mask: loaded from static_variables/*/*mask*.npy
+[OceanNPY] Train: HR torch.Size([5995, 200, 148, 3]), LR torch.Size([5995, 50, 37, 3])
+[OceanNPY] Valid: HR torch.Size([1265, 200, 148, 3]), LR torch.Size([1265, 50, 37, 3])
+[OceanNPY] Test:  HR torch.Size([1265, 200, 148, 3]), LR torch.Size([1265, 50, 37, 3])
+[OceanNPY] PGN LR std mode: independent LR statistics
+[OceanNPY] Normalizer type: PGN
+[OceanNPY] HR normalizer: mean/std shape torch.Size([29600, 3])
+[OceanNPY] LR normalizer: mean/std shape torch.Size([1850, 3])
+[OceanNPY] Full-image training (data 200x148)
+[OceanNPY] predict_only disabled because normalize=true requires train statistics
+[OceanNPY] HR mask: 29600/29600 ocean pixels (0 land, 0.0%)
+[OceanNPY] LR mask: 1850/1850 ocean pixels (0 land, 0.0%)
+[OceanNPY] Static mask: loaded from static_variables/*/*mask*.npy
+[OceanNPY] Train: HR torch.Size([5995, 200, 148, 3]), LR torch.Size([5995, 50, 37, 3])
+[OceanNPY] Valid: HR torch.Size([1265, 200, 148, 3]), LR torch.Size([1265, 50, 37, 3])
+[OceanNPY] Test:  HR torch.Size([1265, 200, 148, 3]), LR torch.Size([1265, 50, 37, 3])
+[OceanNPY] PGN LR std mode: independent LR statistics
+[OceanNPY] Normalizer type: PGN
+[OceanNPY] HR normalizer: mean/std shape torch.Size([29600, 3])
+[OceanNPY] LR normalizer: mean/std shape torch.Size([1850, 3])
+[OceanNPY] Full-image training (data 200x148)
+[OceanNPY] predict_only disabled because normalize=true requires train statistics
+[OceanNPY] HR mask: 29600/29600 ocean pixels (0 land, 0.0%)
+[OceanNPY] LR mask: 1850/1850 ocean pixels (0 land, 0.0%)
+[OceanNPY] Static mask: loaded from static_variables/*/*mask*.npy
+[OceanNPY] Train: HR torch.Size([5995, 200, 148, 3]), LR torch.Size([5995, 50, 37, 3])
+[OceanNPY] Valid: HR torch.Size([1265, 200, 148, 3]), LR torch.Size([1265, 50, 37, 3])
+[OceanNPY] Test:  HR torch.Size([1265, 200, 148, 3]), LR torch.Size([1265, 50, 37, 3])
+[OceanNPY] PGN LR std mode: independent LR statistics
+[OceanNPY] Normalizer type: PGN
+[OceanNPY] HR normalizer: mean/std shape torch.Size([29600, 3])
+[OceanNPY] LR normalizer: mean/std shape torch.Size([1850, 3])
+[OceanNPY] Full-image training (data 200x148)
+
+====================================================================================================
+WDM-paper metrics, full test set (physical space, avg over Vx/Vy/Vz)
+====================================================================================================
+model           MAE↓     RMSE↓    PSNR↑   SSIM↑    CSI↑     HIMSE↓  SpecErr↓
+----------------------------------------------------------------------------------------------------
+V5(ours)    0.000267  0.000668   46.458  0.9726  0.5633   2.40e-05    0.4319
+EDM         0.000349  0.000932   43.755  0.9593  0.4618   5.73e-05    0.6010
+UNet2d      0.000342  0.001017   43.009  0.9593  0.3781   7.88e-05    0.8920
+FNO         0.000552  0.001493   39.546  0.9017  0.0823   1.42e-04    1.3252
+
+Quantile abs-error (|amp| percentiles):
+model         P68.3↓    P93.6↓    P97.5↓
+V5(ours)    0.000101  0.000419  0.000769
+EDM         0.000058  0.000435  0.001036
+UNet2d      0.000117  0.000426  0.001206
+FNO         0.000262  0.001600  0.003318
