@@ -1,0 +1,106 @@
+{
+  "case": "S1.HNCZ",
+  "component": "Vy",
+  "frame": 30,
+  "time_s": 120.0,
+  "models": [
+    "Bicubic",
+    "EDM",
+    "FNO",
+    "U-Net",
+    "Wavelet-ResShift (Ours)"
+  ],
+  "model_cache_labels": [
+    "Bicubic",
+    "EDM",
+    "FNO",
+    "UNet",
+    "Wavelet-ResShift (ours)"
+  ],
+  "layout": "large_raw_lr_plus_5_sr_over_5_absolute_error",
+  "error": "absolute_prediction_minus_hr",
+  "title": "Vy Wavefield Super-Resolution Comparison \u2014 S1.HNCZ, t = 120 s",
+  "native_lr_heading": "Native LR Input (50 \u00d7 37)",
+  "row_labels": [
+    "Reconstruction",
+    "Absolute Error"
+  ],
+  "error_row_label": "Absolute Error",
+  "vmax": 0.005,
+  "extent": [
+    32482.7998046875,
+    651265.3125,
+    -4760000.0,
+    -3815000.0
+  ],
+  "extent_units": "m",
+  "bicubic_generation": {
+    "source": "native_lr",
+    "method": "torch.nn.functional.interpolate",
+    "mode": "bicubic",
+    "align_corners": false,
+    "output_shape": [
+      200,
+      148
+    ]
+  },
+  "left_margin_px": 175,
+  "row_label_band_px": 390,
+  "colorbar_gap_px": 175,
+  "axis_labels": [
+    "Projected x coordinate (km)",
+    "Projected y coordinate (km)"
+  ],
+  "coordinate_system": "Projected coordinates (km)",
+  "colorbar_titles": [
+    "Normalized Vy amplitude (Vy / vmax)",
+    "Normalized absolute error (|prediction \u2212 HR| / vmax)"
+  ],
+  "font_sizes_px": {
+    "main_title": 46,
+    "heading": 34,
+    "row_label": 38,
+    "transposed_row_label": 44,
+    "axis_label": 34,
+    "tick_label": 26,
+    "colorbar_title": 34,
+    "colorbar_tick": 24,
+    "scale_bar": 22
+  },
+  "in_panel_times": false,
+  "topography_file": "assets/topo_coordintaes_NZL_utm.dat",
+  "interpolation_smoothing_radius_panel_px": 1.0,
+  "color_convention": "signed red-white-blue fields; positive-half absolute error",
+  "lr_rendering": "nearest_native_grid",
+  "prediction_rendering": "bilinear_display_interpolation",
+  "sources": {
+    "EDM": {
+      "run_dir": "outputs/nz_wavefield_edm_xyz_4x_f5to59",
+      "checkpoint": "outputs/nz_wavefield_edm_xyz_4x_f5to59/best_model.pth",
+      "checkpoint_size": 8852066,
+      "checkpoint_mtime_ns": 1785388612955394233,
+      "config_sha256": "818dd8962c85202a26e71c3c65d755fbb950e7430c788df458bb54c3db4205d2"
+    },
+    "FNO": {
+      "run_dir": "outputs/nz_wavefield_fno2d_xyz_4x_highmodes_f5to59_20260729_095631",
+      "checkpoint": "outputs/nz_wavefield_fno2d_xyz_4x_highmodes_f5to59_20260729_095631/best_model.pth",
+      "checkpoint_size": 14581154,
+      "checkpoint_mtime_ns": 1785320493830852635,
+      "config_sha256": "6e07402ee419b481f2f4a14a0873868085dcdcdd4fcfbe54fc86772563ea0156"
+    },
+    "UNet": {
+      "run_dir": "outputs/nz_wavefield_unet2d_xyz_4x_f5to59",
+      "checkpoint": "outputs/nz_wavefield_unet2d_xyz_4x_f5to59/best_model.pth",
+      "checkpoint_size": 1964706,
+      "checkpoint_mtime_ns": 1785381510719382238,
+      "config_sha256": "58a0bb389945cdfe30c7d8d26947599d91180932f8814507c5cd4d1fc87813cb"
+    },
+    "Wavelet-ResShift (ours)": {
+      "run_dir": "outputs/nz_wavefield_wavelet_resshift_xyz_4x_v5_f5to59_20260729_033341",
+      "checkpoint": "outputs/nz_wavefield_wavelet_resshift_xyz_4x_v5_f5to59_20260729_033341/best_model.pth",
+      "checkpoint_size": 204679712,
+      "checkpoint_mtime_ns": 1785303445985783203,
+      "config_sha256": "cf1833c1f9c5dd2af95528d9a195858da24462d414523b50ef83f5840b6cecbb"
+    }
+  }
+}

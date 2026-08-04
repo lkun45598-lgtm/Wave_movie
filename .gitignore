@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments and local configuration
+.venv/
+venv/
+.env
+.env.*
+*.local
+
+# Credentials
+*.pem
+*.key
+credentials.json
+secrets.json
+
+# Datasets and generated runs
+/data/
+/datasets/
+/outputs/
+/checkpoints/
+/wandb/
+
+# Model weights
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+
+# Generated arrays and logs, except curated release artifacts
+*.npz
+*.log
+!results/samples/
+!results/samples/*.npz
+!results/logs/
+!results/logs/*.log
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~

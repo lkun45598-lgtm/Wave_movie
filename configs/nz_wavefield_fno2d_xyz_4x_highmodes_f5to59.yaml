@@ -1,0 +1,113 @@
+config: configs/nz_wavefield_fno2d_xyz_4x_highmodes_f5to59.yaml
+data:
+  auto_patch: false
+  dataset_root: data/nz_wavefield_xyz_4x_eventsplit_aligned_offset2_f5to59_seed42
+  dyn_vars:
+  - Vx
+  - Vy
+  - Vz
+  eval_batchsize: 4
+  hr_dyn_vars:
+  - Vx
+  - Vy
+  - Vz
+  lr_dyn_vars:
+  - Vx
+  - Vy
+  - Vz
+  max_frame: 60
+  model_divisor: 1
+  name: OceanNPY
+  normalize: true
+  normalizer_type: PGN
+  num_workers: 4
+  patch_size: null
+  pgn_align_lr_mean_to_hr: false
+  pgn_lr_std_mode: own
+  sample_factor: 4
+  shape:
+  - 200
+  - 148
+  subset: false
+  temporal_window: 1
+  train_batchsize: 32
+log:
+  log: true
+  log_dir: outputs/nz_wavefield_fno2d_xyz_4x_highmodes_f5to59
+  verbose: true
+  wandb: false
+  wandb_project: NZ-Wavefield-FNO2d-XYZ-HighModes
+mode: train
+model:
+  act: gelu
+  fc_dim: 128
+  in_channels: 3
+  in_dim: 3
+  layers:
+  - 16
+  - 24
+  - 24
+  - 32
+  - 32
+  modes1:
+  - 24
+  - 20
+  - 16
+  - 16
+  - 16
+  modes2:
+  - 19
+  - 18
+  - 16
+  - 16
+  - 16
+  name: FNO2d
+  out_channels: 3
+  out_dim: 3
+  pos_dim: 2
+  upsample_factor:
+  - 4
+  - 4
+  width: 64
+optimize:
+  grad_clip: 1.0
+  loss:
+    fft_hf_l1: 0.05
+    gradient_l1: 0.05
+    l1: 1.0
+  lr: 0.001
+  optimizer: AdamW
+  weight_decay: 0.001
+schedule:
+  gamma: 0.5
+  scheduler: StepLR
+  step_size: 150
+train:
+  ckpt_freq: 50
+  ckpt_max: 3
+  ckpt_path: ''
+  cuda: true
+  device: 0
+  device_ids:
+  - 0
+  - 1
+  - 2
+  - 3
+  distribute: true
+  distribute_mode: DDP
+  epochs: 300
+  eval_freq: 20
+  gradient_checkpointing: false
+  load_ckpt: false
+  local_rank: 0
+  nan_guard: true
+  patience: -1
+  random_seed: 42
+  rank: 0
+  saving_best: true
+  saving_ckpt: true
+  saving_name: nz_wavefield_fno2d_xyz_4x_highmodes_f5to59
+  saving_path: outputs/nz_wavefield_fno2d_xyz_4x_highmodes_f5to59
+  seed: 42
+  use_amp: false
+  world_size: 4
