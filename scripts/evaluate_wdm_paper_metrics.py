@@ -6,6 +6,7 @@ Metrics (physical space, per-channel then averaged, all test samples):
   quantile abs-error (P68.3/93.6/97.5), spectral error.
 Handles patch-stitching models (V5) and full-image models (EDM/UNet2d/FNO).
 """
+import argparse
 import json
 import os
 import sys
@@ -25,11 +26,6 @@ from trainers import _trainer_dict
 from wavelet_resshift.evaluation import wdm_metrics as M
 
 CHANS = ['Vx', 'Vy', 'Vz']
-# thresholds (global |amp| percentiles) + PSNR MAX
-S = np.load(RESULTS_DIR / "threshold_stats.npy", allow_pickle=True).item()
-DATA_MAX = S['gmax']
-CSI_TAUS = [S['P90'], S['P95'], S['P99']]
-HIMSE_TAU = S['P99']
 QUANTILES = [68.3, 93.6, 97.5]
 
 MODELS = [
@@ -38,6 +34,29 @@ MODELS = [
     ("UNet2d",   "outputs/nz_wavefield_unet2d_xyz_4x_f5to59", "full"),
     ("FNO",      "outputs/nz_wavefield_fno2d_xyz_4x_highmodes_f5to59_20260729_095631", "full"),
 ]
+
+# Populated by main() after CLI parsing. Importing this module must not require
+# external run directories or threshold artifacts.
+DATA_MAX = None
+CSI_TAUS = None
+HIMSE_TAU = None
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        description="Evaluate configured models with the WDM-paper metrics."
+    )
+    parser.add_argument("--wavelet-run", default=MODELS[0][1], type=Path)
+    parser.add_argument("--edm-run", default=MODELS[1][1], type=Path)
+    parser.add_argument("--unet-run", default=MODELS[2][1], type=Path)
+    parser.add_argument("--fno-run", default=MODELS[3][1], type=Path)
+    parser.add_argument(
+        "--threshold-stats",
+        default=RESULTS_DIR / "threshold_stats.npy",
+        type=Path,
+    )
+    parser.add_argument("--output-dir", default=RESULTS_DIR, type=Path)
+    return parser
 
 
 def build(run_dir):
@@ -95,11 +114,33 @@ def evaluate(name, run_dir, mode):
     return acc
 
 
-def main():
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+def main(argv=None):
+    global DATA_MAX, CSI_TAUS, HIMSE_TAU
+
+    cli = build_parser().parse_args(argv)
+    results_dir = cli.output_dir.resolve()
+    threshold_path = cli.threshold_stats.resolve()
+    if not threshold_path.is_file():
+        raise FileNotFoundError(f"threshold stats do not exist: {threshold_path}")
+    stats = np.load(threshold_path, allow_pickle=True).item()
+    required_stats = {"gmax", "P90", "P95", "P99"}
+    missing = sorted(required_stats.difference(stats))
+    if missing:
+        raise ValueError(f"threshold stats missing keys: {missing}")
+    DATA_MAX = float(stats["gmax"])
+    CSI_TAUS = [float(stats["P90"]), float(stats["P95"]), float(stats["P99"])]
+    HIMSE_TAU = float(stats["P99"])
+
+    results_dir.mkdir(parents=True, exist_ok=True)
+    models = [
+        ("V5(ours)", cli.wavelet_run, "patch"),
+        ("EDM", cli.edm_run, "full"),
+        ("UNet2d", cli.unet_run, "full"),
+        ("FNO", cli.fno_run, "full"),
+    ]
     keys = ['mae','mse','rmse','psnr','ssim','csi','himse','q0','q1','q2','spec']
     out = {}
-    for name, run_dir, mode in MODELS:
+    for name, run_dir, mode in models:
         acc = evaluate(name, run_dir, mode)
         # average over channels
         avg = {k: float(np.mean([np.mean(acc[c][k]) for c in range(3)])) for k in keys}
@@ -107,9 +148,9 @@ def main():
         per_ch = {CHANS[c]: {k: float(np.mean(acc[c][k])) for k in keys} for c in range(3)}
         out[name] = {'avg': avg, 'per_channel': per_ch}
         # per-sample arrays (for stats / plots without re-inference)
-        np.savez(RESULTS_DIR / f'per_sample_{name.replace("(","_").replace(")","")}.npz',
+        np.savez(results_dir / f'per_sample_{name.replace("(","_").replace(")","")}.npz',
                  **{f'{CHANS[c]}_{k}': np.array(acc[c][k]) for c in range(3) for k in keys})
-    with (RESULTS_DIR / "wdm_eval_results.json").open("w", encoding="utf-8") as stream:
+    with (results_dir / "wdm_eval_results.json").open("w", encoding="utf-8") as stream:
         json.dump(out, stream, indent=2)
 
     print("\n" + "=" * 100)

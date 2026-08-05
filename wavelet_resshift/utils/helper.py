@@ -1,3 +1,4 @@
+import copy
 import os
 import yaml
 import torch
@@ -24,6 +25,41 @@ def load_config(args):
     for k, v in config.items():
         args[k] = v
     return args
+
+
+def prepare_entrypoint_config(args, cli_mode, *, single_process=False):
+    """Apply CLI mode semantics after loading the YAML configuration.
+
+    YAML files contain a default ``mode`` for training, but an explicit CLI
+    mode must take precedence.  Single-process entry points also need to turn
+    off DDP configuration because they do not initialize a process group.
+    The input mapping is copied so callers can safely retain the loaded YAML.
+    """
+    resolved = copy.deepcopy(args)
+    resolved["mode"] = str(cli_mode)
+
+    data_args = resolved.setdefault("data", {})
+    if cli_mode == "predict":
+        data_args["predict_only"] = True
+    else:
+        data_args.pop("predict_only", None)
+
+    train_args = resolved.setdefault("train", {})
+    if (
+        single_process
+        and train_args.get("distribute", False)
+        and str(train_args.get("distribute_mode", "DDP")).upper() == "DDP"
+    ):
+        train_args["distribute"] = False
+
+    return resolved
+
+
+def resolve_predict_checkpoint_path(args, saving_path):
+    """Resolve an inference checkpoint without treating resume paths as default."""
+    train_args = args.get("train", {})
+    explicit_predict_ckpt = train_args.get("predict_ckpt_path", "")
+    return explicit_predict_ckpt or os.path.join(saving_path, "best_model.pth")
 
 
 def save_config(args, saving_path):

@@ -87,7 +87,8 @@ The implementation is shared by
 - Test inference: 500 full fields in approximately 6 min 25 s
 - Effective test throughput: approximately 1.30 fields/s, or 0.77 s per full field
 
-The inference timing includes six-patch reconstruction/stitching and metric computation.
+The inference timing includes full-coverage overlapping patch reconstruction/stitching
+and metric computation.
 
 ## Final Figures
 

@@ -23,7 +23,14 @@ import json
 import traceback
 
 from config import parser
-from utils.helper import set_up_logger, set_seed, set_device, load_config, get_dir_path, save_config
+from utils.helper import (
+    load_config,
+    prepare_entrypoint_config,
+    resolve_predict_checkpoint_path as _resolve_predict_checkpoint_path,
+    save_config,
+    set_seed,
+    set_up_logger,
+)
 from trainers import _trainer_dict
 from models import _model_dict
 from datasets import _dataset_dict
@@ -36,9 +43,7 @@ def resolve_predict_checkpoint_path(args, saving_path):
     by default. Use ``train.predict_ckpt_path`` only when an explicit prediction
     checkpoint override is needed.
     """
-    train_args = args.get('train', {})
-    explicit_predict_ckpt = train_args.get('predict_ckpt_path', '')
-    return explicit_predict_ckpt or os.path.join(saving_path, 'best_model.pth')
+    return _resolve_predict_checkpoint_path(args, saving_path)
 
 
 def main():
@@ -48,11 +53,7 @@ def main():
         args = vars(args)
         cli_mode = args.get('mode', 'train')
         args = load_config(args)
-        args['mode'] = cli_mode
-        if cli_mode == 'predict':
-            args.setdefault('data', {})['predict_only'] = True
-        elif 'data' in args:
-            args['data'].pop('predict_only', None)
+        args = prepare_entrypoint_config(args, cli_mode, single_process=True)
 
         saving_path, saving_name = set_up_logger(args)
 
@@ -66,7 +67,7 @@ def main():
         # predict 模式不需要 __init__ 中的 load_ckpt（避免加载 optimizer/scheduler 状态），
         # 由 predict 分支显式调用 load_model 只加载模型权重
         mode = args.get('mode', 'train')
-        if mode == 'predict':
+        if mode in {'predict', 'test'}:
             args['train']['load_ckpt'] = False
 
         trainer = _trainer_dict[model_name](args)
@@ -78,6 +79,12 @@ def main():
             ckpt_path = resolve_predict_checkpoint_path(args, saving_path)
             trainer.load_model(ckpt_path)
             trainer.predict()
+        elif mode == 'test':
+            ckpt_path = resolve_predict_checkpoint_path(args, saving_path)
+            trainer.load_model(ckpt_path)
+            test_metrics = trainer.evaluate(split='test')
+            trainer.main_log("Test metrics: {}".format(test_metrics))
+            trainer._log_json_event("final_test", metrics=test_metrics.to_dict())
     except Exception as e:
         # 始终输出结构化错误事件
         # base.py 的 process() 可能已经输出过 training_error（带 epoch 等详细信息），

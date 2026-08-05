@@ -27,7 +27,14 @@ import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel as DDP
 
 from config import parser
-from utils.helper import set_up_logger, set_seed, set_device, load_config, get_dir_path, save_config
+from utils.helper import (
+    load_config,
+    prepare_entrypoint_config,
+    resolve_predict_checkpoint_path,
+    save_config,
+    set_seed,
+    set_up_logger,
+)
 from trainers import _trainer_dict
 from models import _model_dict
 from datasets import _dataset_dict
@@ -46,7 +53,9 @@ def main():
         # ============ Step 2. 解析参数与加载配置 ============
         args = parser.parse_args()
         args = vars(args)
+        cli_mode = args.get('mode', 'train')
         args = load_config(args)
+        args = prepare_entrypoint_config(args, cli_mode, single_process=False)
         args['train']['local_rank'] = local_rank
         args['train']['world_size'] = dist.get_world_size()
         args['train']['rank'] = rank
@@ -73,7 +82,7 @@ def main():
         # predict 模式不需要 __init__ 中的 load_ckpt（避免加载 optimizer/scheduler 状态），
         # 由 predict 分支显式调用 load_model 只加载模型权重
         mode = args.get('mode', 'train')
-        if mode == 'predict':
+        if mode in {'predict', 'test'}:
             args['train']['load_ckpt'] = False
 
         trainer = _trainer_dict[args['model']['name']](args)
@@ -83,9 +92,15 @@ def main():
             trainer.process()
         elif mode == 'predict':
             # 加载最佳模型
-            ckpt_path = args['train'].get('ckpt_path', '') or os.path.join(saving_path, 'best_model.pth')
+            ckpt_path = resolve_predict_checkpoint_path(args, saving_path)
             trainer.load_model(ckpt_path)
             trainer.predict()
+        elif mode == 'test':
+            ckpt_path = resolve_predict_checkpoint_path(args, saving_path)
+            trainer.load_model(ckpt_path)
+            test_metrics = trainer.evaluate(split='test')
+            trainer.main_log("Test metrics: {}".format(test_metrics))
+            trainer._log_json_event("final_test", metrics=test_metrics.to_dict())
     except Exception as e:
         # 始终输出结构化错误事件，确保 TypeScript 进程管理器能捕获
         # base.py 的 process() 可能已经输出过 training_error（带 epoch 等详细信息），
