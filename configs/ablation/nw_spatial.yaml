@@ -2,13 +2,19 @@ config: configs/nz_wavefield_wavelet_resshift_xyz_4x_v5_f5to59.yaml
 data:
   append_condition_channels: true
   auto_patch: true
-  condition_channels: []
+  condition_channels:
+  - x_norm
+  - y_norm
+  - t_norm
+  - source_dx_norm
+  - source_dy_norm
+  - source_r_norm
   dataset_root: data/nz_wavefield_xyz_4x_eventsplit_aligned_offset2_f5to59_seed42
   dyn_vars:
   - Vx
   - Vy
   - Vz
-  eval_batchsize: 96
+  eval_batchsize: 64
   hr_dyn_vars:
   - Vx
   - Vy
@@ -22,7 +28,7 @@ data:
   name: OceanNPY
   normalize: true
   normalizer_type: PGN
-  num_workers: 8
+  num_workers: 4
   patch_size: 64
   pgn_align_lr_mean_to_hr: false
   pgn_lr_std_mode: own
@@ -31,10 +37,11 @@ data:
   - 200
   - 148
   source_coordinate_mode: lonlat
+  source_info_path: data/source_information.txt
   source_utm_zone: 60
   subset: false
   temporal_window: 1
-  train_batchsize: 16
+  train_batchsize: 32
 evaluation:
   expected_test_samples: 1265
 log:
@@ -57,6 +64,12 @@ model:
   - 0
   - 1
   - 2
+  - 3
+  - 4
+  - 5
+  - 6
+  - 7
+  - 8
   resshift_diffusion_y_channels:
   - 0
   - 1
@@ -64,9 +77,9 @@ model:
 optimize:
   grad_clip: 1.0
   loss:
+    fft_hf_l1: 0.05
+    gradient_l1: 0.05
     l1: 1.0
-    gradient_l1: 0.0
-    fft_hf_l1: 0.0
   lr: 5.0e-05
   optimizer: AdamW
   resshift_aux_loss_weight: 1.0
@@ -120,7 +133,7 @@ resshift:
       cond_lq: true
       cond_mask: false
       lq_size: 64
-      lq_channels: 3
+      lq_channels: 9
     target: models.resshift.models.unet.UNetModelSwin
 schedule:
   gamma: 0.5
@@ -135,9 +148,11 @@ train:
   device_ids:
   - 0
   - 1
+  - 2
+  - 3
   distribute: true
   distribute_mode: DDP
-  epochs: 410
+  epochs: 400
   eval_freq: 20
   gradient_checkpointing: true
   load_ckpt: false
@@ -152,4 +167,4 @@ train:
   saving_path: outputs/nz_wavefield_wavelet_resshift_xyz_4x_v5_f5to59
   seed: 42
   use_amp: true
-  world_size: 2
+  world_size: 4

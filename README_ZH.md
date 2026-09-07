@@ -17,14 +17,16 @@
 权威配置为 [`configs/nz_wavefield_wavelet_resshift_xyz_4x_v5_f5to59.yaml`](configs/nz_wavefield_wavelet_resshift_xyz_4x_v5_f5to59.yaml)，包括：
 
 - 15 步残差迁移扩散；
+- 统一训练 400 个 epoch（论文结果使用第 400 个 epoch 选出的 checkpoint）；
 - 三个速度分量的一层 Haar 小波表示；
 - 使用 DWT/IWT 完成 U-Net 内部特征尺度变化；
-- 归一化 `x/y/t` 条件图；
+- 归一化 `x/y/t`、震源相对偏移 `dx/dy` 和震源距离条件图；
+- 跨速度分量、跨小波子带的 joint mixers；
 - 权重为 `[1.0, 1.5, 1.5, 1.35]` 的小波子带加权 MSE；
 - 权重为 `0.1` 的小波 relative-L2；
-- 权重为 `1.0` 的物理域 L1。
+- 物理域 L1、梯度、高频傅里叶、复小波相位、相干性和极化约束。
 
-最终模型不包含震源相对位置图、波前注意力、joint mixers 或结构损失。模型注册名为 `WaveletResshift`，去噪网络为 `models.resshift.models.unet.UNetModelSwinWavelet`。
+最终主模型对应已经训练完成的 `c2_no_wavefront` checkpoint。编码器和瓶颈处的波前注意力均关闭，因此波前几何分支和扩散步方向门控不参与该模型的前向计算。模型注册名为 `WaveletResshiftV4`，去噪网络为 `models.resshift.models.wavefront_v5.UNetModelSwinWaveletV5`。
 
 最终对比模型包括 Bicubic、EDM、FNO、U-Net、EDSR、MWCNN、SwinIR、HAT、DRCT 和 Wavelet-ResShift。完整指标见 [`docs/FINAL_MODEL_METRICS_SUMMARY.md`](docs/FINAL_MODEL_METRICS_SUMMARY.md)。大型预测数组和模型权重不纳入 Git。
 
@@ -40,6 +42,7 @@ pip install -r requirements.txt
 
 ```bash
 DATASET_ROOT=/path/to/nz_wavefield_event_split \
+SOURCE_INFO_PATH=/path/to/source_information.txt \
 PHYS_GPUS=0,1 \
 NPROC=2 \
 bash scripts/train_wavelet_resshift_v5.sh
@@ -55,9 +58,9 @@ bash scripts/run_deep_baseline.sh edsr 0 400
 生成最终六组消融配置：
 
 ```bash
-python scripts/generate_final_ablation_configs.py
+python scripts/generate_c2_centered_ablation_configs.py
 ```
 
-六组实验分别为完整模型、原始空间域 ResShift、移除 `x/y/t`、统一子带 MSE、移除 relative-L2 和移除物理域 L1。已经停止的 `t_only/xy_only` 不属于最终论文消融。
+六组实验均以已训练的 `c2_no_wavefront` 为唯一参照，分别测试空间域 ResShift、移除全部辅助图、移除震源几何、移除结构损失、统一小波损失和移除物理域重建损失。双路 8 卡启动入口为 `scripts/launch_c2_centered_ablation_8gpu.sh`。
 
 数据组织、复现实验和权重策略分别见 [`docs/DATASET.md`](docs/DATASET.md)、[`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md) 和 [`MODEL_WEIGHTS.md`](MODEL_WEIGHTS.md)。

@@ -16,9 +16,9 @@ Outputs:
 Usage:
   python3 scripts/evaluate_ablation.py --gpu 0
   python3 scripts/evaluate_ablation.py --gpu 7 \
-    --ablation-dir outputs/final_clean_ablation_6gpu_bs96_20260906 \
-    --out-dir results/metrics/final_clean_ablation_6gpu_bs96_20260906 \
-    --variants final_full final_spatial
+    --ablation-dir outputs/c2_centered_ablation_8gpu_20260907 \
+    --out-dir results/metrics/c2_centered_ablation_8gpu_20260907 \
+    --variants nw_spatial nw_no_aux
 """
 import argparse
 import glob
@@ -38,25 +38,19 @@ import torch  # noqa: E402
 
 import scripts.evaluate_wdm_paper_metrics as W  # noqa: E402
 
-ABLATION_DIR = PROJECT_ROOT / "outputs" / "ablation"
-OUT_DIR = PROJECT_ROOT / "results" / "metrics" / "ablation"
+ABLATION_DIR = PROJECT_ROOT / "outputs" / "c2_centered_ablation_8gpu_20260907"
+OUT_DIR = PROJECT_ROOT / "results" / "metrics" / "c2_centered_ablation_8gpu_20260907"
 THRESHOLD = PROJECT_ROOT / "results" / "metrics" / "wdm_paper" / "threshold_stats.npy"
 
 # variant -> reconstruction mode. All variants stitch patches, including the
 # spatial-domain ResShift (a1); its trainer also exposes _reconstruct_full_image.
 VARIANTS = [
-    "full",
-    "a1_spatial_resshift",
-    "b1_no_aux",
-    "b2_no_source_geometry",
-    "c1_no_joint_mixers",
-    "c2_no_wavefront",
-    "d1_no_structure_losses",
-    "d2_no_wavelet_loss",
-    "g1_no_wavefront_stack",
-    "g2_no_all_losses",
-    "g3_no_4components",
-    "g4_minimal",
+    "nw_spatial",
+    "nw_no_aux",
+    "nw_no_source_geometry",
+    "nw_no_structure_losses",
+    "nw_uniform_wavelet_loss",
+    "nw_no_physical_l1",
 ]
 KEYS = ['mae', 'mse', 'rmse', 'psnr', 'ssim', 'csi', 'himse', 'q0', 'q1', 'q2', 'spec']
 

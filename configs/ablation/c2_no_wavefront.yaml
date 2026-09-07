@@ -1,0 +1,233 @@
+config: configs/nz_wavefield_wavelet_resshift_xyz_4x_v5_f5to59.yaml
+data:
+  append_condition_channels: true
+  auto_patch: true
+  condition_channels:
+  - x_norm
+  - y_norm
+  - t_norm
+  - source_dx_norm
+  - source_dy_norm
+  - source_r_norm
+  dataset_root: data/nz_wavefield_xyz_4x_eventsplit_aligned_offset2_f5to59_seed42
+  dyn_vars:
+  - Vx
+  - Vy
+  - Vz
+  eval_batchsize: 64
+  hr_dyn_vars:
+  - Vx
+  - Vy
+  - Vz
+  lr_dyn_vars:
+  - Vx
+  - Vy
+  - Vz
+  max_frame: 60
+  model_divisor: 64
+  name: OceanNPY
+  normalize: true
+  normalizer_type: PGN
+  num_workers: 8
+  patch_size: 64
+  pgn_align_lr_mean_to_hr: false
+  pgn_lr_std_mode: own
+  sample_factor: 4
+  shape:
+  - 200
+  - 148
+  source_coordinate_mode: lonlat
+  source_info_path: data/source_information.txt
+  source_utm_zone: 60
+  subset: false
+  temporal_window: 1
+  train_batchsize: 64
+evaluation:
+  expected_test_samples: 1265
+log:
+  log: true
+  log_dir: outputs/nz_wavefield_wavelet_resshift_xyz_4x_v5_f5to59
+  verbose: true
+  wandb: false
+  wandb_project: NZ-Wavefield-Wavelet-ResShift-XYZ-V5-F5to59
+mode: train
+model:
+  channel_mults:
+  - 1
+  - 2
+  - 2
+  - 4
+  in_channels: 3
+  name: WaveletResshiftV4
+  out_channels: 3
+optimize:
+  grad_clip: 1.0
+  loss:
+    fft_hf_l1: 0.05
+    gradient_l1: 0.05
+    l1: 1.0
+  lr: 5.0e-05
+  optimizer: AdamW
+  resshift_aux_loss_weight: 1.0
+  weight_decay: 0.001
+resshift:
+  diffusion:
+    params:
+      diffusion_loss_norm: mse
+      etas_end: 0.99
+      kappa: 1.0
+      latent_flag: false
+      min_noise_level: 0.04
+      normalize_input: false
+      predict_type: xstart
+      scale_factor: 1.0
+      schedule_kwargs:
+        power: 0.3
+      schedule_name: exponential
+      sf: 4
+      steps: 15
+      timestep_respacing: null
+      weighted_mse: false
+    target: models.resshift.models.script_util.create_gaussian_diffusion
+  model:
+    ckpt_path: null
+    params:
+      attention_resolutions:
+      - 32
+      - 16
+      - 8
+      - 4
+      channel_mult:
+      - 1
+      - 2
+      - 2
+      - 4
+      cond_lq: true
+      cond_mask: false
+      conv_resample: true
+      dims: 2
+      dropout: 0
+      enable_bottleneck_attention: false
+      enable_direction_bias: true
+      enable_direction_gate: true
+      enable_joint_mixers: true
+      enable_wavefront_attention: false
+      image_size: 32
+      in_channels: 12
+      lq_channels: 18
+      lq_size: 32
+      mlp_ratio: 4
+      model_channels: 96
+      num_head_channels: 32
+      num_res_blocks:
+      - 2
+      - 2
+      - 2
+      - 2
+      out_channels: 12
+      resblock_updown: false
+      swin_depth: 2
+      swin_embed_dim: 96
+      use_fp16: false
+      use_scale_shift_norm: true
+      wavefront_active_ratio: 0.05
+      wavefront_coherence_floor: 0.05
+      wavefront_num_heads: 3
+      wavefront_overlap_ratio: 0.5
+      wavefront_window_size: 8
+      wavelet_aux_channels: 6
+      wavelet_channels_per_band: 3
+      window_size: 8
+    target: models.resshift.models.wavefront_v5.UNetModelSwinWaveletV5
+schedule:
+  gamma: 0.5
+  scheduler: StepLR
+  step_size: 205
+train:
+  ckpt_freq: 50
+  ckpt_max: 3
+  ckpt_path: ''
+  cuda: true
+  device: 0
+  device_ids:
+  - 0
+  - 1
+  distribute: true
+  distribute_mode: DDP
+  epochs: 400
+  eval_freq: 20
+  gradient_checkpointing: true
+  load_ckpt: false
+  local_rank: 0
+  nan_guard: true
+  patience: -1
+  random_seed: 42
+  rank: 0
+  saving_best: true
+  saving_ckpt: true
+  saving_name: nz_wavefield_wavelet_resshift_xyz_4x_v5_f5to59
+  saving_path: outputs/nz_wavefield_wavelet_resshift_xyz_4x_v5_f5to59
+  seed: 42
+  use_amp: true
+  world_size: 2
+wavefront_v4:
+  coherence_weight: 0.003
+  loss_delay_epochs: 5
+  loss_warmup_epochs: 15
+  phase_weight: 0.002
+  polarization_weight: 0.001
+  pretrained_v3_path: ''
+wavelet:
+  amplitude_min_std: 0.001
+  amplitude_weight: 0.05
+  auxiliary_channels:
+  - 3
+  - 4
+  - 5
+  - 6
+  - 7
+  - 8
+  band_weights:
+  - 1.0
+  - 1.5
+  - 1.5
+  - 1.35
+  direct_aux_weights: true
+  eps: 1.0e-06
+  mean:
+  - -9.956434982028028e-12
+  - 4.149148732923713e-11
+  - -2.975591995024729e-11
+  - -2.3623027145536213e-11
+  - 2.648789694525977e-11
+  - -1.041526240252999e-11
+  - -4.346476997763027e-11
+  - -1.5189655495862972e-14
+  - -5.041852352283271e-13
+  - -5.1705740383711785e-12
+  - -2.0958419028049846e-11
+  - 2.489568447228141e-11
+  physical_channels:
+  - 0
+  - 1
+  - 2
+  pixel_weight: 1.0
+  relative_l2_min_rms: 0.05
+  relative_l2_weight: 0.1
+  sobolev_min_rms: 0.05
+  sobolev_relative_weight: 0.05
+  standardize: true
+  stats_ready: true
+  std:
+  - 1.8357317447662354
+  - 1.823803186416626
+  - 1.8108636140823364
+  - 0.4577525556087494
+  - 0.6821518540382385
+  - 0.6279094219207764
+  - 0.5695258975028992
+  - 0.34760281443595886
+  - 0.5071068406105042
+  - 0.152044877409935
+  - 0.14735202491283417
+  - 0.16643373668193817

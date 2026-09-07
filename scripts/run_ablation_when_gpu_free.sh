@@ -5,7 +5,7 @@ set -euo pipefail
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VARIANT="${1:?usage: run_ablation_when_gpu_free.sh <variant> <gpus> [epochs]}"
 GPU_SET="${2:?usage: run_ablation_when_gpu_free.sh <variant> <gpus> [epochs]}"
-EPOCHS="${3:-410}"
+EPOCHS="${3:-400}"
 GPU_MEMORY_LIMIT_MB="${GPU_MEMORY_LIMIT_MB:-1024}"
 GPU_POLL_SECONDS="${GPU_POLL_SECONDS:-60}"
 CLAIM_POLL_SECONDS="${CLAIM_POLL_SECONDS:-15}"

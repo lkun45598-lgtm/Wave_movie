@@ -24,17 +24,21 @@ The authoritative configuration is
 It uses:
 
 - 15-step residual-shifting diffusion;
+- a 400-epoch training budget (the reported checkpoint is selected at epoch 400);
 - a one-level Haar representation of all three velocity components;
 - DWT/IWT for the U-Net's internal feature-scale changes;
-- normalized `x`, `y`, and physical-time conditioning maps;
+- normalized `x`, `y`, physical-time, source-offset (`dx/dy`), and source-distance maps;
+- joint cross-component and cross-subband feature mixers;
 - subband-weighted MSE with weights `[1.0, 1.5, 1.5, 1.35]`;
 - wavelet relative-L2 with weight `0.1`;
-- physical-domain L1 with weight `1.0`.
+- physical-domain L1, gradient, Fourier high-frequency, complex-wavelet phase,
+  coherence, and polarization terms.
 
-The final model does not use source-relative maps, wavefront attention, joint
-mixers, or structure losses. The public registry name is `WaveletResshift`, and
-the denoiser target is
-`models.resshift.models.unet.UNetModelSwinWavelet`.
+The trained main checkpoint is the former `c2_no_wavefront` run. Encoder and
+bottleneck wavefront attention are disabled; consequently, the wavefront
+geometry branch and timestep direction gates do not participate in its forward
+pass. The public registry name is `WaveletResshiftV4`, and the denoiser target
+is `models.resshift.models.wavefront_v5.UNetModelSwinWaveletV5`.
 
 ## Compared Methods
 
@@ -79,6 +83,7 @@ machine-local paths are not embedded in the release.
 
 ```bash
 DATASET_ROOT=/path/to/nz_wavefield_event_split \
+SOURCE_INFO_PATH=/path/to/source_information.txt \
 PHYS_GPUS=0,1 \
 NPROC=2 \
 bash scripts/train_wavelet_resshift_v5.sh
@@ -103,16 +108,18 @@ The retained deep-baseline launcher covers EDSR, MWCNN, and SwinIR;
 
 ## Final Ablations
 
-Generate the six paper-facing configurations with:
+Generate the six controlled variants around the trained no-wavefront reference:
 
 ```bash
-python scripts/generate_final_ablation_configs.py
+python scripts/generate_c2_centered_ablation_configs.py
 ```
 
-The controlled family contains the full model, vanilla spatial ResShift,
-no-auxiliary conditioning, uniform subband MSE, no relative-L2, and no
-physical-domain L1. The previously explored `t_only` and `xy_only` runs are not
-part of the final paper-facing ablation set.
+The variants test spatial-domain ResShift, removal of all auxiliary maps,
+removal of source geometry, removal of structure losses, uniform wavelet loss,
+and removal of the physical-domain reconstruction loss. The already trained
+`configs/ablation/c2_no_wavefront.yaml` is the unchanged reference. To run two
+four-GPU queues on GPUs 0--7, provide `DATASET_ROOT` and `SOURCE_INFO_PATH` and
+use `scripts/launch_c2_centered_ablation_8gpu.sh`.
 
 ## Evaluation
 

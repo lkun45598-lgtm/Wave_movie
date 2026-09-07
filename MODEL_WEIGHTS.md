@@ -9,15 +9,22 @@ For local evaluation, use one directory per trained run:
 
 ```text
 outputs/
-  wavelet_resshift/
-    config.yaml
-    best_model.pth
+  ablation/
+    c2_no_wavefront_20260808_074238/
+      config.yaml
+      best_model.pth
   baselines/
     edm/config.yaml
     edm/best_model.pth
     edsr/config.yaml
     edsr/best_model.pth
 ```
+
+The authoritative local main-model checkpoint is
+`outputs/ablation/c2_no_wavefront_20260808_074238/best_model.pth`. Its runtime
+configuration must match `configs/ablation/c2_no_wavefront.yaml`. The path is
+an identity record for local reproducibility; the checkpoint binary remains
+excluded from Git.
 
 Each run must keep the exact runtime `config.yaml` beside `best_model.pth`.
 Record a SHA-256 digest for every externally distributed checkpoint. Suitable

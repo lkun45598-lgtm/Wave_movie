@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """Physical ground-motion diagnostics for the ablation models.
 
-For each ablation run (full + 7 variants), reconstruct the full space-time
+For each C2-centered ablation run, reconstruct the full space-time
 volume [T,H,W,3] for every held-out earthquake source, then compute the same
 physical diagnostics as the main geophysics table:
   EM, PM (Hilbert envelope/phase misfit), PGV correlation r, TPGV MAE,
   waveform NCC, ACC, RFNE.
 
-These are the metrics that the wavefront attention and phase/coherence/
-polarization losses are designed to improve, so they discriminate components
-that whole-field PSNR/SSIM cannot.
+These metrics complement whole-field PSNR/SSIM by testing peak-motion,
+waveform, phase, envelope, and full-volume consistency.
 
 Reuses reconstruction from plot_geophysics_analysis and metric functions from
 geophys_figures. Every model is reconstructed once (loaded, iterate all
@@ -19,9 +18,9 @@ Usage:
   python3 scripts/evaluate_ablation_physical.py --gpu 0
   python3 scripts/evaluate_ablation_physical.py --gpu 0 --events 4   # quick
   python3 scripts/evaluate_ablation_physical.py --gpu 7 \
-    --ablation-dir outputs/final_clean_ablation_6gpu_bs96_20260906 \
-    --out-dir results/metrics/final_clean_ablation_6gpu_bs96_20260906/physical \
-    --variants final_full final_spatial
+    --ablation-dir outputs/c2_centered_ablation_8gpu_20260907 \
+    --out-dir results/metrics/c2_centered_ablation_8gpu_20260907/physical \
+    --variants nw_spatial nw_no_aux
 """
 import argparse
 import glob
@@ -43,19 +42,22 @@ from scripts.evaluate_wdm_paper_metrics import build  # noqa: E402
 import scripts.plot_geophysics_analysis as P  # noqa: E402
 import scripts.geophys_figures as G  # noqa: E402
 
-ABLATION_DIR = PROJECT_ROOT / "outputs" / "ablation"
-OUT_DIR = PROJECT_ROOT / "results" / "metrics" / "ablation"
+ABLATION_DIR = PROJECT_ROOT / "outputs" / "c2_centered_ablation_8gpu_20260907"
+OUT_DIR = (
+    PROJECT_ROOT / "results" / "metrics" / "c2_centered_ablation_8gpu_20260907" / "physical"
+)
 DT = 4.0
 
 # variant -> (trainer model name determines reconstruction mode). Wavelet
 # variants use patch reconstruction; the spatial-domain ResShift (a1) also
 # reconstructs by patch stitching. All are patch-mode here.
 VARIANTS = [
-    "full", "a1_spatial_resshift", "b1_no_aux", "b2_no_source_geometry",
-    "c1_no_joint_mixers", "c2_no_wavefront", "d1_no_structure_losses",
-    "d2_no_wavelet_loss",
-    "g1_no_wavefront_stack", "g2_no_all_losses", "g3_no_4components",
-    "g4_minimal",
+    "nw_spatial",
+    "nw_no_aux",
+    "nw_no_source_geometry",
+    "nw_no_structure_losses",
+    "nw_uniform_wavelet_loss",
+    "nw_no_physical_l1",
 ]
 
 

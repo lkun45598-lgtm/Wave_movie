@@ -3,20 +3,25 @@
 ## Authoritative Configuration
 
 - Config: `configs/nz_wavefield_wavelet_resshift_xyz_4x_v5_f5to59.yaml`
-- Trainer registry: `WaveletResshift`
-- Network: `models.resshift.models.unet.UNetModelSwinWavelet`
+- Trainer registry: `WaveletResshiftV4`
+- Network: `models.resshift.models.wavefront_v5.UNetModelSwinWaveletV5`
 - Input/output: one `Vx/Vy/Vz` frame to one `Vx/Vy/Vz` frame
-- Conditions: `x_norm`, `y_norm`, `t_norm`
+- Conditions: `x_norm`, `y_norm`, `t_norm`, `source_dx_norm`,
+  `source_dy_norm`, `source_r_norm`
+- Joint mixers: enabled for noisy coefficients, coarse coefficients, and output coefficients
+- Wavefront attention: disabled at encoder and bottleneck entry points
 - Haar bands: one approximation plus three detail bands per component
 - Internal scale changes: DWT/IWT
 - Diffusion steps: 15
-- Epoch budget: 410
+- Epoch budget: 400
 - Random seed: 42
 
-The objective is subband-weighted wavelet MSE (`1.0, 1.5, 1.5, 1.35`),
-wavelet relative-L2 (weight `0.1`), and physical-domain L1 (weight `1.0`).
-Source-relative maps, wavefront attention, joint mixers, and structure losses are
-not part of the final model.
+The effective training objective is subband-weighted wavelet MSE
+(`1.0, 1.5, 1.5, 1.35`), wavelet relative-L2 (`0.1`), inverse-wavelet
+physical-domain L1 (`1.0`), normalized-field gradient and Fourier
+high-frequency L1 (`0.05` each), and delayed phase (`0.002`), coherence
+(`0.003`), and polarization (`0.001`) losses. The model retains source-relative
+conditioning and joint mixers, but the wavefront-attention path is disabled.
 
 ## Environment
 
@@ -38,6 +43,7 @@ event.
 
 ```bash
 DATASET_ROOT=/absolute/path/to/nz_wavefield_event_split \
+SOURCE_INFO_PATH=/absolute/path/to/source_information.txt \
 PHYS_GPUS=0,1 \
 NPROC=2 \
 bash scripts/train_wavelet_resshift_v5.sh
@@ -56,15 +62,18 @@ shown above; runtime configurations are written beside their checkpoints.
 ## Final Ablations
 
 ```bash
-python scripts/generate_final_ablation_configs.py
-DRY_RUN=1 bash scripts/launch_final_ablation_6gpu_queue.sh
+python scripts/generate_c2_centered_ablation_configs.py
+DATASET_ROOT=/absolute/path/to/nz_wavefield_event_split \
+SOURCE_INFO_PATH=/absolute/path/to/source_information.txt \
+DRY_RUN=1 bash scripts/launch_c2_centered_ablation_8gpu.sh
 ```
 
-The generator emits six controlled configurations: full model, vanilla spatial
-ResShift, no auxiliary maps, uniform subband MSE, no relative-L2, and no
-physical-domain L1. The spatial ResShift comparison measures the complete
-wavelet pipeline against vanilla ResShift; it does not isolate DWT/IWT as a
-single variable.
+The generator emits six controlled configurations around the unchanged
+`c2_no_wavefront` reference: spatial-domain ResShift, no auxiliary maps, no
+source geometry, no structure losses, uniform wavelet loss, and no
+physical-domain L1. `nw_spatial` keeps the six conditioning maps but removes
+the complete wavelet pipeline, so it is a system-level wavelet-versus-spatial
+comparison rather than a single-operation DWT/IWT attribution.
 
 ## Evaluation
 

@@ -38,8 +38,10 @@ Static variables provide projected coordinates and optional masks/elevation fiel
 
 The final Wavelet-ResShift model derives normalized `x` and `y` maps from the
 static coordinate grids and derives `t_norm` from each filename's frame index.
-It does not use source-offset condition maps, so source-location metadata is not
-required by the released training launchers.
+It also uses normalized horizontal offsets from the event source and normalized
+source distance. Supply the source-location table through `SOURCE_INFO_PATH`;
+the event identifiers in that table must match the event prefix used by the
+wavefield filenames.
 
 ## Data Leakage Controls
 

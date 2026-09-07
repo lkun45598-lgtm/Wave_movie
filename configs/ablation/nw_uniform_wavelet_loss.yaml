@@ -6,12 +6,15 @@ data:
   - x_norm
   - y_norm
   - t_norm
+  - source_dx_norm
+  - source_dy_norm
+  - source_r_norm
   dataset_root: data/nz_wavefield_xyz_4x_eventsplit_aligned_offset2_f5to59_seed42
   dyn_vars:
   - Vx
   - Vy
   - Vz
-  eval_batchsize: 96
+  eval_batchsize: 64
   hr_dyn_vars:
   - Vx
   - Vy
@@ -25,7 +28,7 @@ data:
   name: OceanNPY
   normalize: true
   normalizer_type: PGN
-  num_workers: 8
+  num_workers: 4
   patch_size: 64
   pgn_align_lr_mean_to_hr: false
   pgn_lr_std_mode: own
@@ -34,10 +37,11 @@ data:
   - 200
   - 148
   source_coordinate_mode: lonlat
+  source_info_path: data/source_information.txt
   source_utm_zone: 60
   subset: false
   temporal_window: 1
-  train_batchsize: 16
+  train_batchsize: 32
 evaluation:
   expected_test_samples: 1265
 log:
@@ -54,14 +58,14 @@ model:
   - 2
   - 4
   in_channels: 3
-  name: WaveletResshift
+  name: WaveletResshiftV4
   out_channels: 3
 optimize:
   grad_clip: 1.0
   loss:
+    fft_hf_l1: 0.05
+    gradient_l1: 0.05
     l1: 1.0
-    gradient_l1: 0.0
-    fft_hf_l1: 0.0
   lr: 5.0e-05
   optimizer: AdamW
   resshift_aux_loss_weight: 1.0
@@ -103,9 +107,14 @@ resshift:
       conv_resample: true
       dims: 2
       dropout: 0
+      enable_bottleneck_attention: false
+      enable_direction_bias: true
+      enable_direction_gate: true
+      enable_joint_mixers: true
+      enable_wavefront_attention: false
       image_size: 32
       in_channels: 12
-      lq_channels: 15
+      lq_channels: 18
       lq_size: 32
       mlp_ratio: 4
       model_channels: 96
@@ -121,10 +130,15 @@ resshift:
       swin_embed_dim: 96
       use_fp16: false
       use_scale_shift_norm: true
-      wavelet_aux_channels: 3
+      wavefront_active_ratio: 0.05
+      wavefront_coherence_floor: 0.05
+      wavefront_num_heads: 3
+      wavefront_overlap_ratio: 0.5
+      wavefront_window_size: 8
+      wavelet_aux_channels: 6
       wavelet_channels_per_band: 3
       window_size: 8
-    target: models.resshift.models.unet.UNetModelSwinWavelet
+    target: models.resshift.models.wavefront_v5.UNetModelSwinWaveletV5
 schedule:
   gamma: 0.5
   scheduler: StepLR
@@ -138,9 +152,11 @@ train:
   device_ids:
   - 0
   - 1
+  - 2
+  - 3
   distribute: true
   distribute_mode: DDP
-  epochs: 410
+  epochs: 400
   eval_freq: 20
   gradient_checkpointing: true
   load_ckpt: false
@@ -155,7 +171,14 @@ train:
   saving_path: outputs/nz_wavefield_wavelet_resshift_xyz_4x_v5_f5to59
   seed: 42
   use_amp: true
-  world_size: 2
+  world_size: 4
+wavefront_v4:
+  coherence_weight: 0.003
+  loss_delay_epochs: 5
+  loss_warmup_epochs: 15
+  phase_weight: 0.002
+  polarization_weight: 0.001
+  pretrained_v3_path: ''
 wavelet:
   amplitude_min_std: 0.001
   amplitude_weight: 0.0
@@ -163,6 +186,9 @@ wavelet:
   - 3
   - 4
   - 5
+  - 6
+  - 7
+  - 8
   band_weights:
   - 1.0
   - 1.0
@@ -189,9 +215,9 @@ wavelet:
   - 2
   pixel_weight: 1.0
   relative_l2_min_rms: 0.05
-  relative_l2_weight: 0.1
+  relative_l2_weight: 0.0
   sobolev_min_rms: 0.05
-  sobolev_relative_weight: 0.0
+  sobolev_relative_weight: 0.05
   standardize: true
   stats_ready: true
   std:
