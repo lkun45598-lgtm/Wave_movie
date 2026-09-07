@@ -78,7 +78,9 @@ class WaveletResshiftV4Trainer(WaveletResshiftTrainer):
 
         super().__init__(args)
 
-        self.phase_loss_module = DTCWTPhaseLoss().to(self.device)
+        self.phase_loss_module = (
+            DTCWTPhaseLoss().to(self.device) if self.phase_weight > 0 else None
+        )
         self.coherence_loss_module = WavefrontCoherenceLoss().to(self.device)
         self.polarization_loss_module = PolarizationConsistencyLoss().to(self.device)
         pretrained_path = self.v4_settings["pretrained_v3_path"]
@@ -156,16 +158,39 @@ class WaveletResshiftV4Trainer(WaveletResshiftTrainer):
             delay=self.loss_delay_epochs,
             duration=self.loss_warmup_epochs,
         )
+        sequence_mode = self.temporal_output_window > 1
 
         for batch in self.train_loader:
-            x, y, mask_hr, _x_seq, _y_seq = self._parse_batch(batch, self.mask_hr)
+            x, y, mask_hr, x_seq, y_seq = self._parse_batch(batch, self.mask_hr)
             x = x.to(self.device, non_blocking=True)
             y = y.to(self.device, non_blocking=True)
             if mask_hr is not None:
                 mask_hr = mask_hr.to(self.device, non_blocking=True)
+
+            # For temporal_output_window > 1 the network predicts a whole HR
+            # sequence stacked along channels (T frames x C physical). The pixel
+            # target is the flattened supervision sequence; single-frame runs keep
+            # the historical center-frame target.
+            if sequence_mode:
+                if x_seq is None or y_seq is None:
+                    raise ValueError(
+                        "temporal_output_window > 1 requires the dataloader to "
+                        "provide temporal sequences; set "
+                        "data.temporal_supervision_window to match"
+                    )
+                x_seq = x_seq.to(self.device, non_blocking=True)
+                y_seq = y_seq.to(self.device, non_blocking=True)
+                if y_seq.shape[1] != self.temporal_output_window:
+                    raise ValueError(
+                        "temporal_output_window must match y_seq length: "
+                        f"{self.temporal_output_window} != {y_seq.shape[1]}"
+                    )
+                y_target_nhwc = self._temporal_sequence_target_from_y_seq(y_seq)
+            else:
+                y_target_nhwc = y
+
             x_nhwc = x
-            y_nhwc = y
-            y_pixel = y.permute(0, 3, 1, 2)
+            y_pixel = y_target_nhwc.permute(0, 3, 1, 2)
             lq, degraded = self._wavelet_conditions(
                 x_nhwc,
                 target_hw=y_pixel.shape[2:],
@@ -221,30 +246,51 @@ class WaveletResshiftV4Trainer(WaveletResshiftTrainer):
                 )
                 pred_pixel = self._from_wavelet(pred_zstart)
                 pred_nhwc = pred_pixel.permute(0, 2, 3, 1)
-                base_mask = mask_hr if mask_hr is not None else self.mask_hr
-                loss_mask = self.build_loss_mask(base_mask, x_nhwc, y_nhwc)
 
             with torch.amp.autocast("cuda", enabled=False):
-                spatial_loss = self.loss_fn(
-                    pred_nhwc.float(),
-                    y_nhwc.float(),
-                    mask=loss_mask,
-                    input_tensor=x_nhwc.float(),
-                    observed_mask_channel=self.loss_mask_observed_channel,
-                )
+                if sequence_mode:
+                    # Per-frame masked reconstruction over the predicted sequence.
+                    pred_seq = self._temporal_sequence_channels_to_seq(
+                        pred_nhwc.float(),
+                        self.temporal_output_window,
+                    )
+                    spatial_loss = self._temporal_sequence_reconstruction_loss(
+                        pred_seq,
+                        y_seq.float(),
+                        x_seq.float(),
+                        mask_hr,
+                    )
+                    # Wavefront structure losses only operate on the 3 physical
+                    # Vx/Vy/Vz components, so they see the center frame alone.
+                    center = self.temporal_output_window // 2
+                    struct_pred = pred_seq[:, center].permute(0, 3, 1, 2)
+                    struct_target = y_seq[:, center].permute(0, 3, 1, 2).float()
+                else:
+                    base_mask = mask_hr if mask_hr is not None else self.mask_hr
+                    loss_mask = self.build_loss_mask(base_mask, x_nhwc, y)
+                    spatial_loss = self.loss_fn(
+                        pred_nhwc.float(),
+                        y.float(),
+                        mask=loss_mask,
+                        input_tensor=x_nhwc.float(),
+                        observed_mask_channel=self.loss_mask_observed_channel,
+                    )
+                    struct_pred = pred_pixel.float()
+                    struct_target = y.permute(0, 3, 1, 2).float()
+
                 connected_zero = pred_pixel.float().sum() * 0.0
                 phase_loss = (
-                    self.phase_loss_module(pred_pixel.float(), y_pixel.float())
+                    self.phase_loss_module(struct_pred, struct_target)
                     if self.wavefront_loss_is_enabled(self.phase_weight, warmup)
                     else connected_zero
                 )
                 coherence_loss = (
-                    self.coherence_loss_module(pred_pixel.float(), y_pixel.float())
+                    self.coherence_loss_module(struct_pred, struct_target)
                     if self.wavefront_loss_is_enabled(self.coherence_weight, warmup)
                     else connected_zero
                 )
                 polarization_loss = (
-                    self.polarization_loss_module(pred_pixel.float(), y_pixel.float())
+                    self.polarization_loss_module(struct_pred, struct_target)
                     if self.wavefront_loss_is_enabled(self.polarization_weight, warmup)
                     else connected_zero
                 )
@@ -265,7 +311,7 @@ class WaveletResshiftV4Trainer(WaveletResshiftTrainer):
                 raise FloatingPointError(
                     f"Non-finite V4 loss at epoch={epoch}: {loss.detach().item()}"
                 )
-            amplitude = torch.linalg.vector_norm(y_pixel.float(), dim=1)
+            amplitude = torch.linalg.vector_norm(struct_target, dim=1)
             peak = amplitude.amax(dim=(-2, -1), keepdim=True)
             active_fraction = (
                 (amplitude >= 0.05 * peak) & (peak > 1e-8)

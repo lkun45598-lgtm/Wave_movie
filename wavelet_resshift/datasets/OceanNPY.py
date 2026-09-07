@@ -92,6 +92,18 @@ DEFAULT_CONDITION_CHANNELS = [
 ]
 
 
+def _resolve_condition_channels(data_args):
+    """Return the configured condition-channel list.
+
+    Distinguishes "key absent" (fall back to defaults) from "explicitly empty"
+    (honor the empty list). The old ``get(...) or DEFAULT`` idiom treated an
+    explicit ``[]`` as falsy and silently restored the defaults, which broke
+    the no-auxiliary-condition ablation.
+    """
+    value = data_args.get("condition_channels")
+    return list(DEFAULT_CONDITION_CHANNELS if value is None else value)
+
+
 class OceanNPYDataset:
     """
     从 ocean-preprocess 预处理输出目录加载数据（带陆地掩码支持）。
@@ -304,9 +316,7 @@ class OceanNPYDataset:
         self.condition_channel_names = []
         condition_contexts = {"train": None, "valid": None, "test": None}
         if data_args.get("append_condition_channels", False):
-            self.condition_channel_names = list(
-                data_args.get("condition_channels") or DEFAULT_CONDITION_CHANNELS
-            )
+            self.condition_channel_names = _resolve_condition_channels(data_args)
             condition_base = self._build_condition_base_context(
                 data_args=data_args,
                 dataset_root=dataset_root,
@@ -641,9 +651,7 @@ class OceanNPYDataset:
         if domain_diag <= 1e-12:
             domain_diag = 1.0
 
-        condition_channel_names = list(
-            data_args.get("condition_channels") or DEFAULT_CONDITION_CHANNELS
-        )
+        condition_channel_names = _resolve_condition_channels(data_args)
         source_info_path = data_args.get("source_info_path")
         requires_source_metadata = any(
             name.startswith("source_") for name in condition_channel_names

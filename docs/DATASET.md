@@ -34,9 +34,12 @@ LR and HR filenames must match across all three physical variables within each s
 
 Static variables provide projected coordinates and optional masks/elevation fields. The loader searches for common longitude/x, latitude/y, elevation/z, and mask names in the LR and HR static-variable directories.
 
-## Source Metadata
+## Conditioning Metadata
 
-The Wavelet-ResShift configuration appends normalized source-offset channels. `SOURCE_INFO_PATH` must therefore point to the source-location metadata used when preparing the experiment. The launcher validates that the file exists and injects its absolute path into the runtime configuration.
+The final Wavelet-ResShift model derives normalized `x` and `y` maps from the
+static coordinate grids and derives `t_norm` from each filename's frame index.
+It does not use source-offset condition maps, so source-location metadata is not
+required by the released training launchers.
 
 ## Data Leakage Controls
 
@@ -45,7 +48,8 @@ The Wavelet-ResShift configuration appends normalized source-offset channels. `S
 - Compute the 12-channel Haar-wavelet statistics from the training split only.
 - Preserve the released frame cutoff so later frames are not silently added.
 
-The released best run used 5,995 training samples. Its frozen wavelet statistics are embedded in the portable configuration and also recorded in `results/metrics/wavelet_stats.json`.
+The released best run used 5,995 training samples. Its frozen wavelet statistics
+are embedded directly in the portable main-model configuration.
 
 ## Dataset Builder
 

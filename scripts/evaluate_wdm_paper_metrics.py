@@ -56,6 +56,21 @@ def build_parser():
         type=Path,
     )
     parser.add_argument("--output-dir", default=RESULTS_DIR, type=Path)
+    parser.add_argument(
+        "--temporal-run",
+        default=None,
+        type=Path,
+        help=(
+            "Evaluate every output slot of a temporal run instead of the legacy "
+            "center-frame-only model table. Writes temporal_metrics_<run>.json."
+        ),
+    )
+    parser.add_argument(
+        "--temporal-mode",
+        choices=["patch", "full"],
+        default="patch",
+        help="Temporal run reconstruction mode (default: patch).",
+    )
     return parser
 
 
@@ -91,6 +106,310 @@ def iter_pairs(t, mode):
                 sr = yp.float().cpu().numpy(); hr = y.float().cpu().numpy()
                 for b in range(sr.shape[0]):
                     yield sr[b], hr[b]
+
+
+def iter_sequence_pairs(t, mode):
+    """Yield every temporal output and its matching HR target.
+
+    The legacy :func:`iter_pairs` intentionally selects the center output so
+    that single-frame and temporal models share one comparison protocol.  A
+    temporal model must additionally be evaluated without that selector: this
+    iterator yields ``(sr_sequence, hr_sequence, target_indices)`` where the
+    first two arrays have shape ``[T, H, W, C]``.  ``target_indices`` maps each
+    slot to the corresponding center-sample index in the temporal dataset.
+    """
+    temporal_window = int(getattr(t, "temporal_output_window", 1))
+    if temporal_window <= 1:
+        raise ValueError(
+            "iter_sequence_pairs requires a model with temporal_output_window > 1"
+        )
+
+    if mode == "patch":
+        dataset = t.test_loader.dataset
+        n = len(dataset.x)
+        for index in range(n):
+            result = t._reconstruct_full_image(
+                index,
+                return_temporal_sequence=True,
+            )
+            yield (
+                result["sr_sequence"],
+                result["hr_sequence"],
+                result["target_indices"],
+            )
+        return
+
+    if mode != "full":
+        raise ValueError("mode must be 'patch' or 'full'")
+
+    norm_hr = t.normalizer["hr"] if isinstance(t.normalizer, dict) else t.normalizer
+    offset = 0
+    with torch.no_grad(), torch.amp.autocast("cuda", enabled=t.use_amp):
+        for batch in t.test_loader:
+            x, y, _, x_seq, y_seq = t._parse_batch(batch, t.mask_hr)
+            if x_seq is None or y_seq is None:
+                raise ValueError(
+                    "Temporal evaluation requires temporal supervision sequences"
+                )
+            x = x.to(t.device, non_blocking=True)
+            y = y.to(t.device, non_blocking=True)
+            prediction = t.inference(
+                x,
+                y,
+                output_shape=t._temporal_output_shape(y),
+            )
+            prediction = t._temporal_sequence_channels_to_seq(
+                prediction,
+                temporal_window,
+            )
+            if norm_hr is not None:
+                prediction = norm_hr.decode(prediction)
+                y_seq = norm_hr.decode(y_seq)
+            prediction = prediction.float().cpu().numpy()
+            target = y_seq.float().cpu().numpy()
+            temporal_indices = t.test_loader.dataset.temporal_supervision_indices
+            # DataLoader preserves sampler order in the non-distributed
+            # evaluation path, so batch offsets identify the matching rows.
+            # For distributed callers, this branch is not used by the WDM
+            # evaluation scripts (they build with distribute=False).
+            batch_size = prediction.shape[0]
+            index_rows = temporal_indices[offset:offset + batch_size].cpu().numpy()
+            if len(index_rows) != batch_size:
+                raise ValueError(
+                    "Temporal supervision indices do not cover the full test loader: "
+                    f"needed {batch_size} rows at offset {offset}, got {len(index_rows)}"
+                )
+            offset += batch_size
+            for batch_index in range(batch_size):
+                yield prediction[batch_index], target[batch_index], index_rows[batch_index]
+
+
+TEMPORAL_METRIC_KEYS = [
+    "mae",
+    "mse",
+    "rmse",
+    "psnr",
+    "ssim",
+    "csi",
+    "himse",
+    "q0",
+    "q1",
+    "q2",
+    "spec",
+]
+
+
+def _temporal_accumulator():
+    return {
+        channel: {key: [] for key in TEMPORAL_METRIC_KEYS}
+        for channel in range(3)
+    }
+
+
+def _update_temporal_accumulator(acc, sr, hr):
+    """Append WDM metrics for one physical-space [H,W,C] prediction pair."""
+    for channel in range(3):
+        prediction = sr[:, :, channel]
+        target = hr[:, :, channel]
+        acc[channel]["mae"].append(M.mae(prediction, target))
+        acc[channel]["mse"].append(M.mse(prediction, target))
+        acc[channel]["rmse"].append(M.rmse(prediction, target))
+        acc[channel]["psnr"].append(M.psnr(prediction, target, DATA_MAX))
+        acc[channel]["ssim"].append(M.ssim(prediction, target, K=7, data_range=DATA_MAX))
+        acc[channel]["csi"].append(M.csi_mean(prediction, target, CSI_TAUS))
+        acc[channel]["himse"].append(M.himse(prediction, target, HIMSE_TAU))
+        acc[channel]["spec"].append(M.spectral_error(prediction, target))
+        for index, quantile in enumerate(QUANTILES):
+            acc[channel][f"q{index}"].append(
+                abs(
+                    np.percentile(np.abs(prediction), quantile)
+                    - np.percentile(np.abs(target), quantile)
+                )
+            )
+
+
+def _summarize_temporal_accumulator(acc):
+    avg = {
+        key: float(np.mean([np.mean(acc[channel][key]) for channel in range(3)]))
+        for key in TEMPORAL_METRIC_KEYS
+    }
+    per_channel = {
+        CHANS[channel]: {
+            key: float(np.mean(acc[channel][key])) for key in TEMPORAL_METRIC_KEYS
+        }
+        for channel in range(3)
+    }
+    return {"avg": avg, "per_channel": per_channel}
+
+
+def _summarize_target_accumulators(target_acc):
+    """Summarize duplicate predictions with equal weight per target frame."""
+    if not target_acc:
+        return {"avg": {}, "per_channel": {}}
+
+    target_summaries = {
+        target: _summarize_temporal_accumulator(acc)
+        for target, acc in target_acc.items()
+    }
+    avg = {
+        key: float(
+            np.mean(
+                [target_summaries[target]["avg"][key] for target in target_summaries]
+            )
+        )
+        for key in TEMPORAL_METRIC_KEYS
+    }
+    per_channel = {
+        CHANS[channel]: {
+            key: float(
+                np.mean(
+                    [
+                        target_summaries[target]["per_channel"][CHANS[channel]][key]
+                        for target in target_summaries
+                    ]
+                )
+            )
+            for key in TEMPORAL_METRIC_KEYS
+        }
+        for channel in range(3)
+    }
+    return {"avg": avg, "per_channel": per_channel}
+
+
+def evaluate_temporal(name, run_dir, mode="patch"):
+    """Evaluate every output slot of a temporal model on the full test set.
+
+    Unlike ``evaluate()``, this function never calls the center-frame selector.
+    Each temporal slot gets its own metrics, and ``all_slots_avg`` is the
+    slot-balanced mean.  ``unique_target_samples`` reports how many distinct
+    temporal target samples were covered; boundary clamping can otherwise make
+    a few targets appear in more than one slot/window.
+    """
+    t = build(run_dir)
+    temporal_window = int(getattr(t, "temporal_output_window", 1))
+    if temporal_window <= 1:
+        raise ValueError("evaluate_temporal requires temporal_output_window > 1")
+
+    slot_acc = [_temporal_accumulator() for _ in range(temporal_window)]
+    # A target frame can occur in several overlapping temporal windows.  Keep
+    # a separate accumulator per target index so the all-frame summary gives
+    # every physical test frame equal weight instead of counting overlaps
+    # multiple times.
+    target_acc = {}
+    target_counts = {}
+    unique_targets = set()
+    sample_count = 0
+    try:
+        for sr_sequence, hr_sequence, target_indices in tqdm(
+            iter_sequence_pairs(t, mode),
+            desc=f"{name} (all temporal slots)",
+        ):
+            sr_sequence = np.asarray(sr_sequence)
+            hr_sequence = np.asarray(hr_sequence)
+            target_indices = np.asarray(target_indices).reshape(-1)
+            if sr_sequence.shape != hr_sequence.shape:
+                raise ValueError(
+                    "Temporal prediction/target shape mismatch: "
+                    f"{sr_sequence.shape} != {hr_sequence.shape}"
+                )
+            if sr_sequence.ndim != 4 or sr_sequence.shape[0] != temporal_window:
+                raise ValueError(
+                    "Expected temporal fields [T,H,W,C] with T="
+                    f"{temporal_window}, got {sr_sequence.shape}"
+                )
+            if sr_sequence.shape[-1] < 3 or target_indices.size != temporal_window:
+                raise ValueError(
+                    "Temporal evaluation requires three physical channels and one "
+                    "target index per output slot"
+                )
+            for slot in range(temporal_window):
+                _update_temporal_accumulator(
+                    slot_acc[slot],
+                    sr_sequence[slot, :, :, :3],
+                    hr_sequence[slot, :, :, :3],
+                )
+                target_index = int(target_indices[slot])
+                unique_targets.add(target_index)
+                target_counts[target_index] = target_counts.get(target_index, 0) + 1
+                if target_index not in target_acc:
+                    target_acc[target_index] = _temporal_accumulator()
+                _update_temporal_accumulator(
+                    target_acc[target_index],
+                    sr_sequence[slot, :, :, :3],
+                    hr_sequence[slot, :, :, :3],
+                )
+            sample_count += 1
+    finally:
+        del t
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+    slot_results = {}
+    for slot, acc in enumerate(slot_acc):
+        summary = _summarize_temporal_accumulator(acc)
+        summary.update(
+            {
+                "slot": slot,
+                "offset": slot - temporal_window // 2,
+                "samples": sample_count,
+            }
+        )
+        slot_results[f"slot_{slot}"] = summary
+
+    all_slots_avg = {
+        key: float(
+            np.mean([slot_results[f"slot_{slot}"]["avg"][key] for slot in range(temporal_window)])
+        )
+        for key in TEMPORAL_METRIC_KEYS
+    }
+    all_slots_per_channel = {
+        CHANS[channel]: {
+            key: float(
+                np.mean(
+                    [
+                        slot_results[f"slot_{slot}"]["per_channel"][CHANS[channel]][key]
+                        for slot in range(temporal_window)
+                    ]
+                )
+            )
+            for key in TEMPORAL_METRIC_KEYS
+        }
+        for channel in range(3)
+    }
+
+    all_frames = _summarize_target_accumulators(target_acc)
+
+    coverage = {
+        "min_predictions_per_target": int(min(target_counts.values()))
+        if target_counts
+        else 0,
+        "max_predictions_per_target": int(max(target_counts.values()))
+        if target_counts
+        else 0,
+        "mean_predictions_per_target": float(np.mean(list(target_counts.values())))
+        if target_counts
+        else 0.0,
+    }
+    return {
+        "model": name,
+        "run": str(run_dir),
+        "samples": sample_count,
+        "temporal_window": temporal_window,
+        "output_predictions": sample_count * temporal_window,
+        "unique_target_samples": len(unique_targets),
+        "target_coverage": coverage,
+        "protocol": "WDM-paper physical-space metrics for every temporal output slot",
+        "slot_metrics": slot_results,
+        "all_slots_avg": {
+            "avg": all_slots_avg,
+            "per_channel": all_slots_per_channel,
+        },
+        "all_frames_avg": {
+            "avg": all_frames["avg"],
+            "per_channel": all_frames["per_channel"],
+        },
+        "center_slot": slot_results[f"slot_{temporal_window // 2}"],
+    }
 
 
 def evaluate(name, run_dir, mode):
@@ -130,6 +449,38 @@ def main(argv=None):
     DATA_MAX = float(stats["gmax"])
     CSI_TAUS = [float(stats["P90"]), float(stats["P95"]), float(stats["P99"])]
     HIMSE_TAU = float(stats["P99"])
+
+    if cli.temporal_run is not None:
+        temporal_run = cli.temporal_run.resolve()
+        result = evaluate_temporal(
+            temporal_run.name,
+            temporal_run,
+            mode=cli.temporal_mode,
+        )
+        output_path = cli.output_dir.resolve() / f"temporal_metrics_{temporal_run.name}.json"
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
+        print(
+            f"Temporal evaluation: windows={result['samples']} "
+            f"slots={result['temporal_window']} "
+            f"unique_targets={result['unique_target_samples']}"
+        )
+        print("Per-slot metrics (avg over Vx/Vy/Vz):")
+        for slot_name, slot in result["slot_metrics"].items():
+            metrics = slot["avg"]
+            print(
+                f"  {slot_name} (offset={slot['offset']:+d}) "
+                f"PSNR={metrics['psnr']:.3f} SSIM={metrics['ssim']:.4f} "
+                f"RMSE={metrics['rmse']:.3e}"
+            )
+        metrics = result["all_frames_avg"]["avg"]
+        print(
+            "All unique target frames: "
+            f"PSNR={metrics['psnr']:.3f} SSIM={metrics['ssim']:.4f} "
+            f"RMSE={metrics['rmse']:.3e}"
+        )
+        print(f"saved: {output_path}")
+        return
 
     results_dir.mkdir(parents=True, exist_ok=True)
     models = [

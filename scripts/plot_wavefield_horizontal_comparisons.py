@@ -52,6 +52,18 @@ FIVE_MODEL_CACHE_LABELS = (
     "UNet",
     "Wavelet-ResShift (ours)",
 )
+TEN_MODEL_CACHE_LABELS = (
+    "Bicubic",
+    "EDM",
+    "FNO",
+    "UNet",
+    "EDSR",
+    "SwinIR",
+    "MWCNN",
+    "HAT",
+    "DRCT",
+    "Wavelet-ResShift (ours)",
+)
 FIVE_MODEL_DISPLAY_LABELS = (
     "Bicubic",
     "EDM",
@@ -61,6 +73,15 @@ FIVE_MODEL_DISPLAY_LABELS = (
 )
 MODEL_DISPLAY_LABELS = dict(
     zip(FIVE_MODEL_CACHE_LABELS, FIVE_MODEL_DISPLAY_LABELS, strict=True)
+)
+MODEL_DISPLAY_LABELS.update(
+    {
+        "EDSR": "EDSR",
+        "SwinIR": "SwinIR",
+        "MWCNN": "MWCNN",
+        "HAT": "HAT",
+        "DRCT": "DRCT",
+    }
 )
 APPROVED_RUNS = (
     ("edm", "EDM", "outputs/nz_wavefield_edm_xyz_4x_f5to59"),
@@ -968,6 +989,410 @@ def render_five_model_qualitative_figure(
         metadata["sources"] = {
             spec.model_label: core.cache_provenance(spec) for spec in source_specs
         }
+    return write_artifact_pair_atomic(
+        figure,
+        output_path,
+        metadata,
+        dpi=(direct.FIGURE_DPI, direct.FIGURE_DPI),
+    )
+
+
+def render_ten_model_qualitative_figure(
+    caches,
+    component: str,
+    topography_path: Path,
+    output_path: Path,
+    vmax: float,
+    extent: tuple[float, float, float, float] | None = None,
+    panel_width: int = 520,
+    panel_height: int = 640,
+) -> Path:
+    """Render native LR, HR reference and ten aligned reconstructions on maps.
+
+    The layout deliberately contains reconstruction fields only.  The complete
+    ten-model comparison remains legible at manuscript width, while the
+    corresponding numerical errors are reported in the main result table.
+    """
+    caches = tuple(caches)
+    validate_aligned_caches(caches)
+    core = load_core_renderer()
+    if component not in core.COMPONENTS:
+        raise ValueError(f"unknown component {component!r}; expected one of {core.COMPONENTS}")
+    if vmax <= 0:
+        raise ValueError("vmax must be positive")
+    actual_labels = tuple(cache.model_label for cache in caches)
+    if actual_labels != TEN_MODEL_CACHE_LABELS:
+        raise ValueError(
+            f"model order must be {TEN_MODEL_CACHE_LABELS}, got {actual_labels}"
+        )
+    if any(len(cache.results) != 1 for cache in caches):
+        raise ValueError("ten-model qualitative figure requires exactly one frame per model")
+
+    reference_cache = caches[0]
+    reference = reference_cache.results[0]
+    direct, extent, topo_panel, base = prepare_map_resources(
+        reference_cache,
+        topography_path,
+        panel_width,
+        panel_height,
+        extent,
+    )
+    row_count = 3
+    column_count = 4
+    gap_x = 8
+    gap_y = 8
+    margin_left = 170
+    margin_right = 48
+    margin_top = 132
+    margin_bottom = 270
+    figure_width = (
+        margin_left + column_count * panel_width + (column_count - 1) * gap_x + margin_right
+    )
+    figure_height = (
+        margin_top + row_count * panel_height + (row_count - 1) * gap_y + margin_bottom
+    )
+    figure = Image.new("RGB", (figure_width, figure_height), (255, 255, 252))
+    draw = ImageDraw.Draw(figure)
+    title_font = direct.font(
+        direct.FONT_SERIF_BOLD,
+        PUBLICATION_FONT_SIZES["main_title"],
+    )
+    heading_font = direct.font(
+        direct.FONT_SANS_BOLD,
+        PUBLICATION_FONT_SIZES["heading"],
+    )
+    title = (
+        f"{component} Wavefield Super-Resolution Comparison — "
+        f"{reference_cache.case_name}, t = {reference.frame * 4} s"
+    )
+    title_bounds = draw.textbbox((0, 0), title, font=title_font)
+    draw.text(
+        ((figure_width - (title_bounds[2] - title_bounds[0])) // 2, 12),
+        title,
+        font=title_font,
+        fill=(0, 0, 0),
+    )
+
+    context_norms = normalized_frame_panels(
+        reference,
+        component,
+        vmax,
+        extent,
+        panel_width,
+        panel_height,
+    )
+    panels = [
+        (NATIVE_LR_HEADING, context_norms[0], False),
+        ("HR Reference (200 × 148)", context_norms[1], False),
+    ]
+    for cache in caches:
+        _, _, prediction_norm, _ = normalized_frame_panels(
+            cache.results[0],
+            component,
+            vmax,
+            extent,
+            panel_width,
+            panel_height,
+        )
+        panels.append(
+            (
+                MODEL_DISPLAY_LABELS[cache.model_label],
+                prediction_norm,
+                cache.model_label == "Wavelet-ResShift (ours)",
+            )
+        )
+
+    for index, (label, normalized, is_ours) in enumerate(panels):
+        row, column = divmod(index, column_count)
+        left = margin_left + column * (panel_width + gap_x)
+        top = margin_top + row * (panel_height + gap_y)
+        label_bounds = draw.textbbox((0, 0), label, font=heading_font)
+        draw.text(
+            (left + (panel_width - (label_bounds[2] - label_bounds[0])) // 2, top - 42),
+            label,
+            font=heading_font,
+            fill=((190, 0, 0) if is_ours else (0, 0, 0)),
+        )
+        draw_mapped_panel(
+            direct,
+            core,
+            figure,
+            draw,
+            normalized,
+            base,
+            topo_panel,
+            (left, top, panel_width, panel_height),
+            extent,
+            time_s=float(reference.frame) * 4.0,
+            is_left=(column == 0),
+            is_bottom=(row == row_count - 1),
+            draw_scale=(index == 0),
+        )
+        if is_ours:
+            draw.rectangle(
+                (left, top, left + panel_width, top + panel_height),
+                outline=(190, 0, 0),
+                width=3,
+            )
+
+    panel_bottom = margin_top + row_count * panel_height + (row_count - 1) * gap_y
+    panel_right = margin_left + column_count * panel_width + (column_count - 1) * gap_x
+    draw_publication_axis_labels(
+        direct,
+        draw,
+        figure,
+        margin_left,
+        panel_right,
+        panel_bottom,
+        margin_top + (row_count * panel_height + (row_count - 1) * gap_y) // 2,
+    )
+    bar_width = min(900, panel_right - margin_left)
+    bar_left = margin_left + (panel_right - margin_left - bar_width) // 2
+    draw_publication_colorbar(
+        direct,
+        draw,
+        figure,
+        bar_left,
+        panel_bottom + 136,
+        bar_width,
+        direct.COLORBAR_H,
+        WAVEFIELD_COLORBAR_TITLE,
+        absolute_error=False,
+    )
+
+    display_labels = tuple(MODEL_DISPLAY_LABELS[label] for label in actual_labels)
+    metadata = {
+        "case": reference_cache.case_name,
+        "component": component,
+        "frame": reference.frame,
+        "time_s": float(reference.frame) * 4.0,
+        "models": list(display_labels),
+        "model_cache_labels": list(actual_labels),
+        "layout": "3_rows_by_4_columns__native_lr_hr_reference_10_reconstructions",
+        "content": "native_lr_hr_reference_and_reconstructions_only",
+        "title": title,
+        "vmax": float(vmax),
+        "extent": list(extent),
+        "extent_units": "m",
+        "bicubic_generation": {
+            "source": "native_lr",
+            "method": "torch.nn.functional.interpolate",
+            "mode": "bicubic",
+            "align_corners": False,
+            "output_shape": [200, 148],
+        },
+        "axis_labels": list(AXIS_LABELS),
+        "coordinate_system": "Projected coordinates (km)",
+        "colorbar_titles": [WAVEFIELD_COLORBAR_TITLE],
+        "font_sizes_px": dict(PUBLICATION_FONT_SIZES),
+        "topography_file": str(Path(topography_path).resolve()),
+        "interpolation_smoothing_radius_panel_px": float(
+            direct.INTERPOLATION_SMOOTHING_RADIUS
+        ),
+        "color_convention": "signed red-white-blue fields",
+        "lr_rendering": "nearest_native_grid",
+        "prediction_rendering": "bilinear_display_interpolation",
+    }
+    return write_artifact_pair_atomic(
+        figure,
+        output_path,
+        metadata,
+        dpi=(direct.FIGURE_DPI, direct.FIGURE_DPI),
+    )
+
+
+def render_ten_model_error_figure(
+    caches,
+    component: str,
+    topography_path: Path,
+    output_path: Path,
+    vmax: float,
+    extent: tuple[float, float, float, float] | None = None,
+    panel_width: int = 520,
+    panel_height: int = 640,
+    error_cap: float | None = None,
+    error_cap_percentile: float | None = None,
+) -> Path:
+    """Render ten aligned normalized absolute-error maps in a 2-by-5 layout."""
+    caches = tuple(caches)
+    validate_aligned_caches(caches)
+    core = load_core_renderer()
+    if component not in core.COMPONENTS:
+        raise ValueError(f"unknown component {component!r}; expected one of {core.COMPONENTS}")
+    if vmax <= 0:
+        raise ValueError("vmax must be positive")
+    if error_cap is not None and error_cap <= 0:
+        raise ValueError("error_cap must be positive when supplied")
+    if error_cap_percentile is not None and not 0 < error_cap_percentile <= 100:
+        raise ValueError("error_cap_percentile must be in (0, 100]")
+    actual_labels = tuple(cache.model_label for cache in caches)
+    if actual_labels != TEN_MODEL_CACHE_LABELS:
+        raise ValueError(
+            f"model order must be {TEN_MODEL_CACHE_LABELS}, got {actual_labels}"
+        )
+    if any(len(cache.results) != 1 for cache in caches):
+        raise ValueError("ten-model error figure requires exactly one frame per model")
+
+    reference_cache = caches[0]
+    reference = reference_cache.results[0]
+    direct, extent, topo_panel, base = prepare_map_resources(
+        reference_cache,
+        topography_path,
+        panel_width,
+        panel_height,
+        extent,
+    )
+    row_count = 2
+    column_count = 5
+    gap_x = 8
+    gap_y = 8
+    margin_left = 170
+    margin_right = 48
+    margin_top = 132
+    margin_bottom = 270
+    figure_width = (
+        margin_left + column_count * panel_width + (column_count - 1) * gap_x + margin_right
+    )
+    figure_height = (
+        margin_top + row_count * panel_height + (row_count - 1) * gap_y + margin_bottom
+    )
+    figure = Image.new("RGB", (figure_width, figure_height), (255, 255, 252))
+    draw = ImageDraw.Draw(figure)
+    title_font = direct.font(
+        direct.FONT_SERIF_BOLD,
+        PUBLICATION_FONT_SIZES["main_title"],
+    )
+    heading_font = direct.font(
+        direct.FONT_SANS_BOLD,
+        PUBLICATION_FONT_SIZES["heading"],
+    )
+    title = (
+        f"{component} Reconstruction Absolute Error — "
+        f"{reference_cache.case_name}, t = {reference.frame * 4} s"
+    )
+    display_scale = float(error_cap if error_cap is not None else vmax)
+    if error_cap_percentile is not None:
+        title += f" (shared P{error_cap_percentile:g} cap)"
+    title_bounds = draw.textbbox((0, 0), title, font=title_font)
+    draw.text(
+        ((figure_width - (title_bounds[2] - title_bounds[0])) // 2, 12),
+        title,
+        font=title_font,
+        fill=(0, 0, 0),
+    )
+
+    for index, cache in enumerate(caches):
+        row, column = divmod(index, column_count)
+        left = margin_left + column * (panel_width + gap_x)
+        top = margin_top + row * (panel_height + gap_y)
+        is_ours = cache.model_label == "Wavelet-ResShift (ours)"
+        label = MODEL_DISPLAY_LABELS[cache.model_label]
+        label_bounds = draw.textbbox((0, 0), label, font=heading_font)
+        draw.text(
+            (left + (panel_width - (label_bounds[2] - label_bounds[0])) // 2, top - 42),
+            label,
+            font=heading_font,
+            fill=((190, 0, 0) if is_ours else (0, 0, 0)),
+        )
+        component_index = core.COMPONENTS.index(component)
+        error_values = np.abs(
+            cache.results[0].sr[..., component_index]
+            - cache.results[0].hr[..., component_index]
+        )
+        error_norm = direct.resample_regular_grid(
+            np.clip(error_values / display_scale, 0.0, 1.0),
+            cache.results[0].lon_hr,
+            cache.results[0].lat_hr,
+            extent,
+            panel_width,
+            panel_height,
+        )
+        draw_mapped_panel(
+            direct,
+            core,
+            figure,
+            draw,
+            error_norm,
+            base,
+            topo_panel,
+            (left, top, panel_width, panel_height),
+            extent,
+            time_s=float(reference.frame) * 4.0,
+            is_left=(column == 0),
+            is_bottom=(row == row_count - 1),
+            draw_scale=(index == 0),
+        )
+        if is_ours:
+            draw.rectangle(
+                (left, top, left + panel_width, top + panel_height),
+                outline=(190, 0, 0),
+                width=3,
+            )
+
+    panel_bottom = margin_top + row_count * panel_height + (row_count - 1) * gap_y
+    panel_right = margin_left + column_count * panel_width + (column_count - 1) * gap_x
+    draw_publication_axis_labels(
+        direct,
+        draw,
+        figure,
+        margin_left,
+        panel_right,
+        panel_bottom,
+        margin_top + (row_count * panel_height + (row_count - 1) * gap_y) // 2,
+    )
+    bar_width = min(900, panel_right - margin_left)
+    bar_left = margin_left + (panel_right - margin_left - bar_width) // 2
+    draw_publication_colorbar(
+        direct,
+        draw,
+        figure,
+        bar_left,
+        panel_bottom + 136,
+        bar_width,
+        direct.COLORBAR_H,
+        (
+            ERROR_COLORBAR_TITLE
+            if error_cap is None
+            else "Normalized absolute error (|prediction − HR| / shared error cap)"
+        ),
+        absolute_error=True,
+    )
+
+    display_labels = tuple(MODEL_DISPLAY_LABELS[label] for label in actual_labels)
+    metadata = {
+        "case": reference_cache.case_name,
+        "component": component,
+        "frame": reference.frame,
+        "time_s": float(reference.frame) * 4.0,
+        "models": list(display_labels),
+        "model_cache_labels": list(actual_labels),
+        "layout": "2_rows_by_5_columns__10_normalized_absolute_error_maps",
+        "error": "absolute_prediction_minus_hr_divided_by_shared_error_scale",
+        "reference": "same_frame_hr_reference",
+        "title": title,
+        "wavefield_vmax": float(vmax),
+        "error_scale": float(display_scale),
+        "error_scale_normalized_by_wavefield_vmax": float(display_scale / vmax),
+        "error_cap_percentile": error_cap_percentile,
+        "extent": list(extent),
+        "extent_units": "m",
+        "axis_labels": list(AXIS_LABELS),
+        "coordinate_system": "Projected coordinates (km)",
+        "colorbar_titles": [
+            (
+                ERROR_COLORBAR_TITLE
+                if error_cap is None
+                else "Normalized absolute error (|prediction − HR| / shared error cap)"
+            )
+        ],
+        "font_sizes_px": dict(PUBLICATION_FONT_SIZES),
+        "topography_file": str(Path(topography_path).resolve()),
+        "interpolation_smoothing_radius_panel_px": float(
+            direct.INTERPOLATION_SMOOTHING_RADIUS
+        ),
+        "color_convention": "positive-half red-white-blue absolute-error field",
+        "prediction_rendering": "bilinear_display_interpolation",
+    }
     return write_artifact_pair_atomic(
         figure,
         output_path,

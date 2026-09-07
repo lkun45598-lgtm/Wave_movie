@@ -1,0 +1,33 @@
+config: configs/baselines/swinir.yaml
+data:
+  auto_patch: false
+  dataset_root: data/nz_wavefield_xyz_4x_eventsplit_aligned_offset2_f5to59_seed42
+  dyn_vars: [Vx, Vy, Vz]
+  hr_dyn_vars: [Vx, Vy, Vz]
+  lr_dyn_vars: [Vx, Vy, Vz]
+  append_condition_channels: false
+  max_frame: 60
+  model_divisor: 1
+  name: OceanNPY
+  normalize: true
+  normalizer_type: PGN
+  num_workers: 4
+  patch_size: null
+  pgn_align_lr_mean_to_hr: false
+  pgn_lr_std_mode: own
+  shape: [200, 148]
+  subset: false
+  temporal_window: 1
+  train_batchsize: 8
+  eval_batchsize: 4
+log: {log: true, log_dir: outputs/baselines/swinir, verbose: true, wandb: false, wandb_project: Seismic-SR-Baselines}
+mode: train
+model: {name: SwinIR, in_channels: 3, out_channels: 3, scale_factor: 4, features: 64, depth: 6, window_size: 8, num_heads: 4}
+optimize:
+  grad_clip: 1.0
+  loss: {l1: 1.0, gradient_l1: 0.05, fft_hf_l1: 0.05}
+  lr: 0.0001
+  optimizer: AdamW
+  weight_decay: 0.0001
+schedule: {scheduler: StepLR, step_size: 150, gamma: 0.5}
+train: {ckpt_freq: 50, ckpt_max: 3, ckpt_path: '', cuda: true, device_ids: [0, 1, 2, 3], distribute: true, distribute_mode: DDP, epochs: 400, eval_freq: 20, gradient_checkpointing: false, load_ckpt: false, nan_guard: true, patience: -1, saving_best: true, saving_ckpt: true, saving_name: swinir, saving_path: outputs/baselines/swinir, seed: 42, use_amp: true}

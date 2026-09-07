@@ -27,6 +27,7 @@ secrets.json
 /outputs/
 /checkpoints/
 /wandb/
+/backups/
 
 # Model weights
 *.pth
@@ -34,16 +35,28 @@ secrets.json
 *.ckpt
 *.safetensors
 
-# Generated arrays and logs, except curated release artifacts
+# Generated arrays and logs. Curated small artifacts must be force-added
+# explicitly so a broad add can never publish multi-gigabyte predictions.
 *.npz
+*.npy
 *.log
-!results/samples/
-!results/samples/*.npz
-!results/logs/
-!results/logs/*.log
-!results/metrics/
-!results/metrics/**/*.npz
-!results/metrics/**/*.npy
+
+# Local paper, literature, and packaging material
+/JGR_Diffusion_model/
+/JGR_Diffusion_model_*.zip
+/*.pdf
+/文献/
+/2026*.png
+/屏幕截图*.png
+
+# Local tooling that is not part of the Python project
+/node_modules/
+/package.json
+/package-lock.json
+
+# Isolated development worktrees
+/.worktrees/
+/worktrees/
 
 # Editors and operating systems
 .DS_Store

@@ -7,9 +7,9 @@ not normalized training tensors. Metrics are computed independently for `Vx`,
 `Vy`, and `Vz` for every sample and are then averaged per component and across
 all three components.
 
-The metric implementation is model-independent so that Bicubic interpolation,
-EDM, FNO, U-Net, and Wavelet-ResShift predictions can be evaluated with the
-same definitions.
+The metric implementation is model-independent so every interpolation,
+deterministic neural, operator-learning, transformer, and diffusion baseline
+can be evaluated with the same definitions.
 
 The repository contains two explicitly named evaluation protocols:
 
@@ -18,9 +18,9 @@ The repository contains two explicitly named evaluation protocols:
   single-model analysis.
 - The paper-comparison evaluator in
   `wavelet_resshift/evaluation/wdm_metrics.py` uses one fixed global
-  amplitude range and global P90/P95/P99 thresholds for all methods. The
-  completed 1,265-sample results in
-  `results/metrics/wdm_paper/` use this second protocol.
+  amplitude range and global P90/P95/P99 thresholds for all methods. The final
+  1,265-sample table in `docs/FINAL_MODEL_METRICS_SUMMARY.md` uses this second
+  protocol.
 
 ## Architecture
 
@@ -39,8 +39,8 @@ This preserves the established normalized-tensor and masked-metric behavior
 used by existing training runs.
 
 The two protocols must not be mixed when comparing numerical values. The
-WDM-paper protocol is the authoritative source for the five-model table in the
-main README.
+WDM-paper protocol is the authoritative source for the standard-metric table
+in `docs/FINAL_MODEL_METRICS_SUMMARY.md`.
 
 ## Metric Definitions
 
@@ -126,8 +126,6 @@ The implementation is verified with temporary synthetic arrays before release:
 5. The existing evaluation script imports successfully and exposes the new
    threshold argument without loading a checkpoint.
 
-The general 500-sample result file remains unchanged. The completed full-test
-WDM-paper result is stored separately in
-`results/metrics/wdm_paper/wdm_eval_results.json` and
-`results/metrics/wdm_paper/bicubic_results.json`, with per-sample arrays in
-the same directory.
+Evaluation scripts write aggregate JSON and optional per-sample arrays under a
+user-selected output directory. Generated results are ignored by Git; only the
+compact final tables are retained in the public repository.

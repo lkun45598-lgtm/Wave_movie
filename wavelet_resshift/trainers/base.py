@@ -1477,7 +1477,12 @@ class BaseTrainer:
         win = torch.outer(w1d, w1d).unsqueeze(-1)  # [ps, ps, 1]
         return win
 
-    def _reconstruct_full_image(self, sample_idx, split='test'):
+    def _reconstruct_full_image(
+        self,
+        sample_idx,
+        split='test',
+        return_temporal_sequence=False,
+    ):
         """对单个时间步做全图 SR 重建（patch 拼接 + 反归一化）。
 
         绕过 DataLoader 的 patch 裁剪，直接从 dataset 取全图数据，
@@ -1490,8 +1495,36 @@ class BaseTrainer:
         Returns:
             dict with keys 'lr', 'sr', 'hr' — numpy arrays in physical value space
                 lr: [h, w, C], sr: [H, W, C], hr: [H, W, C]
+
+            When ``return_temporal_sequence=True`` for a temporal-output model,
+            the dictionary additionally contains ``sr_sequence`` and
+            ``hr_sequence`` with shape [T, H, W, C], plus ``target_indices``
+            identifying the source dataset sample for each output slot.  The
+            default remains the historical center-frame-only result.
         """
         dataset = self.test_loader.dataset
+
+        temporal_output_window = int(self.temporal_output_window)
+        if return_temporal_sequence and temporal_output_window <= 1:
+            raise ValueError(
+                "return_temporal_sequence requires temporal_output_window > 1"
+            )
+        if return_temporal_sequence:
+            temporal_indices = getattr(dataset, "temporal_supervision_indices", None)
+            if temporal_indices is None:
+                raise ValueError(
+                    "return_temporal_sequence requires temporal supervision indices"
+                )
+            target_indices = temporal_indices[int(sample_idx)].detach().cpu().tolist()
+            if len(target_indices) != temporal_output_window:
+                raise ValueError(
+                    "Temporal supervision/output windows differ: "
+                    f"{len(target_indices)} != {temporal_output_window}"
+                )
+            y_full_sequence = dataset.y[target_indices]
+        else:
+            target_indices = None
+            y_full_sequence = None
 
         # 1. 拿到全图数据（归一化后的张量）
         x_full = dataset.x[sample_idx]   # [h, w, C]
@@ -1505,7 +1538,10 @@ class BaseTrainer:
         positions = self._full_coverage_positions(H, W, ps)
 
         # 3. 批量 patch 推理，余弦窗加权累加到全图画布
-        canvas_sum = torch.zeros(H, W, C)
+        if return_temporal_sequence:
+            canvas_sum = torch.zeros(temporal_output_window, H, W, C)
+        else:
+            canvas_sum = torch.zeros(H, W, C)
         canvas_wgt = torch.zeros(H, W, 1)
         blend_win = self._patch_blend_window(ps)  # [ps, ps, 1]
 
@@ -1550,43 +1586,88 @@ class BaseTrainer:
                 y_pred = self.inference(
                     x_batch,
                     y_batch,
-                    output_shape=self._temporal_output_shape(y_batch),
+                    output_shape=(
+                        y_batch.shape[0],
+                        y_batch.shape[1],
+                        y_batch.shape[2],
+                        y_batch.shape[3] * temporal_output_window,
+                    )
+                    if return_temporal_sequence
+                    else self._temporal_output_shape(y_batch),
                 )
-                y_pred = self._select_center_temporal_output(
-                    y_pred,
-                    self.temporal_output_window,
-                )
+                if return_temporal_sequence:
+                    y_pred = self._temporal_sequence_channels_to_seq(
+                        y_pred,
+                        temporal_output_window,
+                    )
+                else:
+                    y_pred = self._select_center_temporal_output(
+                        y_pred,
+                        self.temporal_output_window,
+                    )
 
             # 将每个patch累加到画布
             for idx, (top, left) in enumerate(batch_positions):
-                patch_pred = y_pred[idx].cpu().float()  # [ps, ps, C]
-                canvas_sum[top:top+ps, left:left+ps, :] += patch_pred * blend_win
+                if return_temporal_sequence:
+                    patch_pred = y_pred[idx].cpu().float()  # [T, ps, ps, C]
+                    canvas_sum[:, top:top+ps, left:left+ps, :] += (
+                        patch_pred * blend_win.unsqueeze(0)
+                    )
+                else:
+                    patch_pred = y_pred[idx].cpu().float()  # [ps, ps, C]
+                    canvas_sum[top:top+ps, left:left+ps, :] += patch_pred * blend_win
                 canvas_wgt[top:top+ps, left:left+ps, :] += blend_win
 
         # 4. 归一化权重（加权平均）
-        sr_full = canvas_sum / canvas_wgt.clamp(min=1e-6)
+        if return_temporal_sequence:
+            sr_full = canvas_sum / canvas_wgt.unsqueeze(0).clamp(min=1e-6)
+        else:
+            sr_full = canvas_sum / canvas_wgt.clamp(min=1e-6)
 
         # 5. decode 反归一化（全图尺寸，PGN 维度匹配）
         norm_hr = self.normalizer.get('hr') if isinstance(self.normalizer, dict) else self.normalizer
         norm_lr = self.normalizer.get('lr') if isinstance(self.normalizer, dict) else self.normalizer
 
         if norm_hr is not None:
-            sr_dec = norm_hr.decode(sr_full.unsqueeze(0)).squeeze(0)  # [H, W, C]
-            hr_dec = norm_hr.decode(y_full.unsqueeze(0)).squeeze(0)
+            if return_temporal_sequence:
+                # Treat time as a temporary batch dimension so PGN's [H*W,C]
+                # statistics broadcast correctly.
+                sr_dec_sequence = norm_hr.decode(sr_full)
+                hr_dec_sequence = norm_hr.decode(y_full_sequence)
+                sr_dec = sr_dec_sequence[temporal_output_window // 2]
+                hr_dec = hr_dec_sequence[temporal_output_window // 2]
+            else:
+                sr_dec = norm_hr.decode(sr_full.unsqueeze(0)).squeeze(0)  # [H, W, C]
+                hr_dec = norm_hr.decode(y_full.unsqueeze(0)).squeeze(0)
         else:
-            sr_dec = sr_full
-            hr_dec = y_full
+            if return_temporal_sequence:
+                sr_dec_sequence = sr_full
+                hr_dec_sequence = y_full_sequence
+                sr_dec = sr_dec_sequence[temporal_output_window // 2]
+                hr_dec = hr_dec_sequence[temporal_output_window // 2]
+            else:
+                sr_dec = sr_full
+                hr_dec = y_full
 
         if norm_lr is not None:
             lr_dec = norm_lr.decode(x_full.unsqueeze(0)).squeeze(0)   # [h, w, C]
         else:
             lr_dec = x_full
 
-        return {
+        result = {
             'lr': lr_dec.cpu().float().numpy(),   # [h, w, C] 物理值
             'sr': sr_dec.cpu().float().numpy(),   # [H, W, C] 物理值
             'hr': hr_dec.cpu().float().numpy(),   # [H, W, C] 物理值
         }
+        if return_temporal_sequence:
+            result.update(
+                {
+                    'sr_sequence': sr_dec_sequence.cpu().float().numpy(),
+                    'hr_sequence': hr_dec_sequence.cpu().float().numpy(),
+                    'target_indices': np.asarray(target_indices, dtype=np.int64),
+                }
+            )
+        return result
 
     def _save_test_samples(self, num_samples=2):
         """保存测试集前 num_samples 条样本的 LR / SR / HR 数据用于可视化。

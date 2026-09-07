@@ -5,7 +5,16 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from pytorch_wavelets import DTCWTForward
+
+try:
+    from pytorch_wavelets import DTCWTForward
+    _DTCWT_IMPORT_ERROR = None
+except ImportError as error:
+    # DTCWT is only needed when the phase loss is enabled. Keep the other
+    # wavefront losses and trainer registration usable without this optional
+    # dependency (notably with setuptools versions that removed pkg_resources).
+    DTCWTForward = None
+    _DTCWT_IMPORT_ERROR = error
 
 from models.resshift.models.wavefront_v4 import (
     centered_gradients,
@@ -42,6 +51,11 @@ class DTCWTPhaseLoss(nn.Module):
 
     def __init__(self, active_ratio: float = 0.05, eps: float = 1e-8):
         super().__init__()
+        if DTCWTForward is None:
+            raise RuntimeError(
+                "DTCWTPhaseLoss requires pytorch_wavelets and its optional "
+                "dependencies; install a compatible pytorch-wavelets environment."
+            ) from _DTCWT_IMPORT_ERROR
         if not 0 <= active_ratio <= 1:
             raise ValueError("active_ratio must lie in [0, 1]")
         if eps <= 0:

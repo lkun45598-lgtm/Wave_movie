@@ -95,7 +95,7 @@ train:
   - 3
   distribute: true
   distribute_mode: DDP
-  epochs: 300
+  epochs: 400
   eval_freq: 20
   gradient_checkpointing: false
   load_ckpt: false

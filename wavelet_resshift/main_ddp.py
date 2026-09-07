@@ -22,6 +22,7 @@ import os
 import sys
 import json
 import traceback
+from datetime import timedelta
 import torch
 import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel as DDP
@@ -45,7 +46,19 @@ def main():
     trainer = None
     try:
         # ============ Step 1. 初始化分布式环境 ============
-        dist.init_process_group(backend="nccl", init_method="env://")
+        # Dataset construction happens independently on every rank and can be
+        # slow when thousands of small NPY files are read concurrently. Keep
+        # the historical 10-minute default, but allow launchers to extend the
+        # process-group timeout for that startup phase.
+        timeout_minutes = max(
+            1,
+            int(os.environ.get("WAVELET_DDP_TIMEOUT_MINUTES", "10")),
+        )
+        dist.init_process_group(
+            backend="nccl",
+            init_method="env://",
+            timeout=timedelta(minutes=timeout_minutes),
+        )
         local_rank = int(os.environ["LOCAL_RANK"])
         rank = dist.get_rank()
         torch.cuda.set_device(local_rank)

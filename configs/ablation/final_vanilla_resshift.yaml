@@ -1,0 +1,155 @@
+config: configs/nz_wavefield_wavelet_resshift_xyz_4x_v5_f5to59.yaml
+data:
+  append_condition_channels: true
+  auto_patch: true
+  condition_channels: []
+  dataset_root: data/nz_wavefield_xyz_4x_eventsplit_aligned_offset2_f5to59_seed42
+  dyn_vars:
+  - Vx
+  - Vy
+  - Vz
+  eval_batchsize: 96
+  hr_dyn_vars:
+  - Vx
+  - Vy
+  - Vz
+  lr_dyn_vars:
+  - Vx
+  - Vy
+  - Vz
+  max_frame: 60
+  model_divisor: 64
+  name: OceanNPY
+  normalize: true
+  normalizer_type: PGN
+  num_workers: 8
+  patch_size: 64
+  pgn_align_lr_mean_to_hr: false
+  pgn_lr_std_mode: own
+  sample_factor: 4
+  shape:
+  - 200
+  - 148
+  source_coordinate_mode: lonlat
+  source_utm_zone: 60
+  subset: false
+  temporal_window: 1
+  train_batchsize: 16
+evaluation:
+  expected_test_samples: 1265
+log:
+  log: true
+  log_dir: outputs/nz_wavefield_wavelet_resshift_xyz_4x_v5_f5to59
+  verbose: true
+  wandb: false
+  wandb_project: NZ-Wavefield-Wavelet-ResShift-XYZ-V5-F5to59
+mode: train
+model:
+  channel_mults:
+  - 1
+  - 2
+  - 2
+  - 4
+  in_channels: 3
+  name: Resshift
+  out_channels: 3
+  resshift_lq_channels:
+  - 0
+  - 1
+  - 2
+  resshift_diffusion_y_channels:
+  - 0
+  - 1
+  - 2
+optimize:
+  grad_clip: 1.0
+  loss:
+    l1: 1.0
+    gradient_l1: 0.0
+    fft_hf_l1: 0.0
+  lr: 5.0e-05
+  optimizer: AdamW
+  resshift_aux_loss_weight: 1.0
+  weight_decay: 0.001
+resshift:
+  diffusion:
+    params:
+      diffusion_loss_norm: mse
+      etas_end: 0.99
+      kappa: 1.0
+      latent_flag: false
+      min_noise_level: 0.04
+      normalize_input: false
+      predict_type: xstart
+      scale_factor: 1.0
+      schedule_kwargs:
+        power: 0.3
+      schedule_name: exponential
+      sf: 4
+      steps: 15
+      timestep_respacing: null
+      weighted_mse: false
+    target: models.resshift.models.script_util.create_gaussian_diffusion
+  model:
+    ckpt_path: null
+    params:
+      image_size: 64
+      in_channels: 3
+      model_channels: 96
+      out_channels: 3
+      num_res_blocks:
+      - 2
+      - 2
+      - 2
+      - 2
+      attention_resolutions:
+      - 32
+      - 16
+      - 8
+      - 4
+      dropout: 0
+      channel_mult:
+      - 1
+      - 2
+      - 2
+      - 4
+      dims: 2
+      swin_depth: 2
+      swin_embed_dim: 96
+      use_scale_shift_norm: true
+      cond_lq: true
+      cond_mask: false
+      lq_size: 64
+      lq_channels: 3
+    target: models.resshift.models.unet.UNetModelSwin
+schedule:
+  gamma: 0.5
+  scheduler: StepLR
+  step_size: 205
+train:
+  ckpt_freq: 50
+  ckpt_max: 3
+  ckpt_path: ''
+  cuda: true
+  device: 0
+  device_ids:
+  - 0
+  - 1
+  distribute: true
+  distribute_mode: DDP
+  epochs: 410
+  eval_freq: 20
+  gradient_checkpointing: true
+  load_ckpt: false
+  local_rank: 0
+  nan_guard: true
+  patience: -1
+  random_seed: 42
+  rank: 0
+  saving_best: true
+  saving_ckpt: true
+  saving_name: nz_wavefield_wavelet_resshift_xyz_4x_v5_f5to59
+  saving_path: outputs/nz_wavefield_wavelet_resshift_xyz_4x_v5_f5to59
+  seed: 42
+  use_amp: true
+  world_size: 2
