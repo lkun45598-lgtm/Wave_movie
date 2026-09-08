@@ -1,0 +1,319 @@
+\section{Experiments and Results}
+\label{sec:experiments}
+% Main-model source of record: tables/main_results.tex,
+% tables/geophysics_metrics.tex and tables/strong_amplitude_metrics.tex.
+% Ablation variants: results/metrics/c2_centered_ablation_8gpu_20260907/
+% single_pass_6x7_threads4_20260908/merged/.
+
+Our experiments are organized around three questions. First, does a native
+coarse-grid simulation retain enough information to reconstruct the spatial
+structure of its fine-grid counterpart? Second, does the reconstruction
+preserve quantities relevant to earthquake ground motion, including strong
+amplitudes, peak ground displacement (PGD) and waveform phase? Third, how do the
+wavelet-domain representation, auxiliary physical information and training
+objectives affect reconstruction accuracy and computational efficiency? We
+use the same held-out events and full-field evaluation protocol for all
+accuracy comparisons unless stated otherwise.
+
+\subsection{Data, task and experimental protocol}
+\label{sec:setup}
+
+The dataset consists of paired native SPECFEM3D simulations generated with
+the spectral-element method. Both simulations solve the three-dimensional
+elastic wave equation for the same medium, a vertical unit-impulse point force
+at 1~km depth, and the same physical time. Attenuation is disabled; the model
+top is a free surface, while the sides and bottom use absorbing boundaries.
+The active difference is the horizontal mesh density, accompanied by the
+corresponding numerical time step and resolvable shortest period. Saved output
+indices are aligned so that each coarse/fine pair represents the same physical
+time. The resulting coarse and fine surface fields have grid sizes
+$50\times37$ and $200\times148$, respectively.
+
+Each field contains the three displacement responses $u_x$, $u_y$, and $u_z$
+to the vertical point force, corresponding to $G_{xz}$, $G_{yz}$, and $G_{zz}$.
+The learning task is
+\[
+  50\times37\times3 \;\longrightarrow\;
+  200\times148\times3 .
+\]
+This is a fourfold refinement in each horizontal direction. The low-resolution
+input is therefore not obtained by downsampling the target field; the model
+learns the relationship between two numerical solutions with different
+spatial discretizations. Each simulation spans 400~s and saves 100 surface
+snapshots at 4~s intervals. All displacement amplitudes and absolute
+displacement errors are reported in millimetres (mm). Because the source is a
+unit impulse rather than a magnitude-calibrated finite-earthquake rupture, we
+interpret the fields as displacement responses and not as absolute ground
+displacements for a specified earthquake magnitude.
+
+The data split contains 5,995 training fields and 1,265 test fields from 23
+earthquake events excluded from training. For each event, 55 saved snapshots
+are evaluated, corresponding to frame indices 5--59 and a nominal interval of
+4~s between consecutive snapshots. All normalization statistics are computed
+from the training split only. The test split is never used for model selection.
+Because the available supervision is a paired coarse/fine solution at each
+physical time, we do not interpret the paired dataset itself as evidence that
+the governing wave equation has multiple solutions. Random diffusion samples
+are used only to represent unresolved fine-scale variation conditioned on the
+available coarse state.
+
+The proposed model is trained on $64\times64$ fine-grid patches, and the
+checkpoint selected at epoch 400 is used for evaluation. The optimizer is AdamW
+with an initial learning rate of $5\times10^{-5}$ and weight decay $10^{-3}$;
+the learning rate is halved after 205 epochs. At test time, overlapping
+patch predictions are combined with the same cosine-window blending rule for
+all patch-based models and then inverse-normalized to physical displacement
+space. Metrics are computed on the reconstructed $200\times148\times3$
+fields, rather than on individual patches.
+
+\subsection{Baselines and evaluation questions}
+\label{sec:baselines_protocol}
+
+The comparison contains nine baselines selected to cover distinct
+reconstruction mechanisms. Bicubic interpolation provides a non-learned
+reference \citep{Keys1981Bicubic}. U-Net represents a convolutional
+encoder--decoder with multiscale skip connections
+\citep{Ronneberger2015UNet}, FNO provides an operator-learning reference in
+the Fourier domain \citep{Li2021FNO}, and EDM provides a pixel-domain
+diffusion reference \citep{Karras2022EDM}. We additionally implement compact,
+task-adapted baselines following the principal designs of the residual CNN
+EDSR \citep{Lim2017EDSR}, the wavelet CNN MWCNN \citep{Liu2018MWCNN}, and the
+Transformer-based SwinIR, HAT and DRCT model families
+\citep{Liang2021SwinIR,Chen2023HAT,Hsu2024DRCT}. The shorthand method names in
+the tables refer to these task-adapted implementations; they should not be
+interpreted as evaluations of unmodified official pretrained models.
+
+All learned baselines are adapted to map the three native coarse-grid displacement
+components to the corresponding three fine-grid components. They use the same
+event-level train/validation/test split and are evaluated on the same 1,265
+held-out fields after inverse normalization to physical units. The
+deterministic super-resolution baselines are trained for 400 epochs, with
+model-specific batch sizes chosen to fit memory. The comparison evaluates the
+complete implemented systems and does not assume identical parameter counts,
+conditioning signals or optimization schedules. Controlled attribution is
+therefore based on the ablations in Section~\ref{sec:ablations}, rather than on
+differences between unrelated baseline families.
+
+\subsection{Spatial reconstruction and strong amplitudes}
+\label{sec:spatial_results}
+
+We first evaluate whether native coarse-grid inputs support accurate recovery
+of the fine-grid displacement field, rather than merely a larger output array.
+MAE, MSE and RMSE quantify amplitude errors, while PSNR and SSIM assess
+reconstruction fidelity and spatial similarity. Scores are calculated for each
+complete field and component before averaging over the 1,265 test snapshots
+and three components. MSE and RMSE are averaged separately; the mean RMSE is
+not the square root of the mean MSE.
+
+Table~\ref{tab:main_results} shows that Wavelet-ResShift has the lowest MAE,
+MSE and RMSE and the highest PSNR and SSIM among the ten compared systems.
+EDM is the strongest competing method in RMSE, with
+$7.40956\times10^{-4}$ compared with $6.15230\times10^{-4}$ for
+Wavelet-ResShift, a reduction of 17.0\%. Relative to EDM, PSNR increases by
+1.365~dB to 47.085~dB and SSIM increases by 0.0038 to 0.9747. Thus, the
+advantage in overall amplitude accuracy is accompanied by a small increase
+in structural similarity, rather than a large change in every metric.
+
+To determine whether the gain extends to strong amplitudes, we examine HIMSE,
+which restricts squared error to locations above the reference P99 amplitude
+threshold. Wavelet-ResShift has the lowest HIMSE,
+$1.70524\times10^{-5}$, compared with $3.62837\times10^{-5}$ for EDM and
+$3.03737\times10^{-5}$ for FNO, the strongest competing method on this
+metric. The respective reductions are 53.0\% and 43.9\%. These results
+indicate that the lower average error is not confined to low-amplitude
+background regions. They do not, however, establish improved recovery at
+every peak or location; this motivates the eventwise diagnostics below.
+
+\input{tables/main_results}
+
+Spatial maps provide complementary localization of reconstruction errors.
+Figure~\ref{fig:spatial_reconstruction} presents a signed $u_y$ snapshot and
+absolute errors for an example event. Such comparisons are used to examine
+wavefront position and localized amplitude residuals, whereas model ranking
+is based on the complete test set rather than the appearance of a selected
+snapshot.
+% AUTHOR CHECK: Refresh qualitative panels against the checkpoints underlying
+% the numerical source of record before interpreting model-specific features.
+\input{figures/code/nz_qualitative}
+
+\subsection{Spectral, waveform and peak-motion fidelity}
+\label{sec:waveform_results}
+
+Pixel-wise similarity does not fully characterize a seismic wavefield. We
+therefore ask whether the reconstructed fields preserve spatial scales and
+time-dependent ground-motion patterns. Spatial spectral agreement is measured
+by the mean absolute difference between logarithmic radial power spectra,
+\begin{equation}
+E_{\mathrm{spec}}=
+\frac{1}{B}\sum_{b=1}^{B}
+\left|\log_{10}(P_b^{\mathrm{pred}}+\epsilon)-
+\log_{10}(P_b^{\mathrm{ref}}+\epsilon)\right|,
+\label{eq:spectral_metric}
+\end{equation}
+where $P_b$ is the mean squared Fourier magnitude in radial bin $b$ and
+$\epsilon=10^{-12}$. This metric evaluates spatial power distribution; it does
+not by itself establish Fourier-phase recovery or lower error at every
+wavenumber.
+
+Wavelet-ResShift obtains the lowest SpecErr, 0.3956, compared with 0.4304 for
+EDSR and 0.4867 for EDM, reductions of 8.1\% and 18.7\%, respectively
+(Table~\ref{tab:main_results}). The proposed method therefore combines lower
+amplitude errors with improved radial power-spectrum agreement. Radial
+averaging still leaves directional structure
+and temporal phase to be assessed by complementary diagnostics.
+
+For eventwise diagnostics, the reconstructed snapshots are ordered by their
+physical time. The three-component peak ground displacement and its sampled
+peak time are defined as
+\begin{equation}
+\begin{aligned}
+\mathrm{PGD}(\mathbf{x})
+  &=\max_{t\in\mathcal{T}}\|\mathbf{u}(\mathbf{x},t)\|_2,\\
+T_{\mathrm{PGD}}(\mathbf{x})
+  &=\mathop{\mathrm{arg\,max}}_{t\in\mathcal{T}}
+    \|\mathbf{u}(\mathbf{x},t)\|_2 .
+\end{aligned}
+\label{eq:pgd}
+\end{equation}
+Here, $\mathcal{T}$ is the saved 55-frame event window. We report the spatial
+correlation of PGD, the mean absolute error of sampled peak-displacement time,
+normalized waveform correlation (NCC), Hilbert-envelope misfit (EM), and
+phase misfit (PM). Peak timing identifies the time of the sampled displacement
+maximum, not a seismic first arrival.
+
+Table~\ref{tab:geophysics_metrics} reports the eventwise diagnostics.
+Figure~\ref{fig:pgv_diagnostics} visualizes PGD, peak time and their errors for a
+representative held-out event, while Figure~\ref{fig:waveform_comparison}
+shows component traces at selected locations. These analyses test whether
+spatial refinement remains useful for quantities commonly used in regional
+shaking interpretation. They do not imply that the network enforces temporal
+continuity, because each saved time is reconstructed independently.
+
+Wavelet-ResShift gives the highest PGD spatial correlation (0.9383), the
+highest waveform NCC (0.9710), the lowest PM (0.1471), and the lowest sampled
+peak-displacement-time error (1.153~s). Its PGD correlation is slightly higher than that of
+EDM (0.9358), whereas EDSR has the lowest envelope misfit (0.3862 versus 0.3930).
+Thus, Wavelet-ResShift performs best on the reported PGD-distribution, waveform,
+phase, and peak-time diagnostics, although it is not uniformly best on every
+physical metric.
+
+The eventwise results support competitive recovery of sampled displacement-response
+patterns, with advantages in PGD spatial correlation, waveform correlation,
+phase misfit, and sampled peak timing. PGD correlation
+does not establish unbiased peak amplitudes. Likewise, a mean timing error
+below the 4~s output interval can arise by averaging discrete errors and does
+not imply subinterval timing precision. These numerical rankings are
+descriptive; event-level variability and repeated training runs would be
+needed to assess the robustness of the small differences.
+
+\input{tables/geophysics_metrics}
+\input{figures/code/nz_pgv_diagnostics}
+\input{figures/code/nz_waveform_comparison}
+
+\subsection{Strong-amplitude overlap and full-field consistency}
+\label{sec:strong_amplitude_results}
+
+We further examine whether lower reconstruction errors coincide with accurate
+detection of strong-amplitude regions. CSI measures exceedance overlap using
+the same global P90, P95 and P99 amplitude thresholds for every model.
+The supporting diagnostics in Table~\ref{tab:strong_amplitude} also include
+ACC, the demeaned space--time field correlation, and RFNE, the relative
+Frobenius-norm error over the space--time--component field.
+% AUTHOR CHECK: Retain the fixed threshold artifact and document its reference
+% population, together with eventwise aggregation details, in the supplement.
+
+Wavelet-ResShift has the highest CSI (0.6139) and ACC (0.9216), and the lowest
+RFNE (0.3893). The corresponding EDM values are 0.5485, 0.8792, and 0.4858.
+Together with the HIMSE results, these diagnostics indicate that the reduction
+in average error extends to strong-amplitude overlap and complete eventwise
+fields. They do not establish unbiased peak amplitudes at every location, as
+also indicated by the PGD-correlation result above.
+
+\input{tables/strong_amplitude_metrics}
+
+\subsection{Ablation analysis}
+\label{sec:ablations}
+
+Ablations are centered on the selected no-wavefront Wavelet-ResShift model.
+Its reference row in Table~\ref{tab:ablation_results} is copied directly from
+the baseline tables so that the proposed method has one numerical identity
+throughout the paper. Each variant uses the same event split, reported
+400-epoch budget, global batch size, optimizer, diffusion schedule and
+1,265-snapshot full-field evaluation.
+
+The spatial-domain variant is a complete wavelet-formulation ablation. It
+replaces Haar-domain joint-subband ResShift by spatial-domain ResShift and
+therefore removes DWT/IWT, joint processing of the 12 component--subband
+coefficients, wavelet-weighted MSE and wavelet relative-$L_2$. The six
+auxiliary maps and physical-domain composite reconstruction objective remain
+available, while the wavelet trainer's phase, coherence and polarization
+regularizers are also absent. It is consequently a system-level ablation of
+the complete wavelet formulation, not an isolated Haar-only comparison. The
+other variants remove all coordinate/time/source maps; retain only $(x,y,t)$
+while removing source offsets and distance; disable the three structure
+regularizers; replace the weighted wavelet objective by uniform subband MSE
+without relative-$L_2$; or remove the entire inverse-Haar physical-domain
+objective, comprising L1, gradient-L1 and high-frequency Fourier-L1 terms.
+
+\input{tables/ablation_results}
+
+The ablations show that the complete wavelet formulation, auxiliary
+conditioning and physical-domain objective make the largest contributions.
+Replacing the complete wavelet formulation by spatial-domain ResShift
+increases RMSE by 16.3\% and HIMSE by 62.8\%. Removing all auxiliary maps
+increases the same errors by 21.9\% and 82.2\%, respectively. Removing the
+physical-domain composite objective increases RMSE by 17.5\%, increases HIMSE
+by 58.6\%, and produces the largest reductions in SSIM and CSI among the
+loss ablations. These changes show that subband-domain fitting alone does not
+adequately constrain the reconstructed physical field.
+
+More targeted ablations yield smaller but systematic changes. Removing source
+geometry increases RMSE by 8.6\% and HIMSE by 42.1\%; its PGD correlation
+(0.8857) is also among the lowest of the targeted conditioning and loss
+variants, indicating that event-relative geometry is particularly relevant to
+peak-motion patterns. Replacing the wavelet objective by uniform subband MSE
+increases RMSE by 6.4\% and HIMSE by 40.6\%, supporting the combined use of
+direction-dependent subband weights and relative-$L_2$. Disabling phase,
+coherence and polarization regularization gives the smallest degradation
+(4.7\% in RMSE and 16.5\% in HIMSE), so these terms are interpreted as
+supporting regularizers rather than the primary source of improvement.
+
+\paragraph{Training efficiency and convergence.}
+The spatial-domain comparison also provides a controlled test of whether the
+reduced coefficient grid changes the computational cost of residual
+diffusion. For timing, spatial- and Haar-domain ResShift are trained
+separately on one GPU with the same data split, batch size, optimizer and
+15-step diffusion schedule. Optional wavefront attention, joint mixers and
+structure regularization are disabled in this timing pair, and the wavelet
+run uses uniform subband MSE. These settings isolate the implemented spatial-
+versus wavelet-domain training paths more closely than the complete-model
+accuracy comparison above.
+
+Table~\ref{tab:wavelet_efficiency} reports elapsed training time through the
+reported epoch 400, mean epoch interval, and the first reported epoch at which
+normalized validation RMSE is no greater than 0.45. Moving residual diffusion
+to the Haar coefficient grid reduces elapsed time from 12,927.10 to
+10,507.60~s, an 18.7\% reduction. Mean epoch time decreases from 31.79 to
+25.74~s, and the RMSE target is reached at epoch 320 rather than epoch 400,
+corresponding to 20\% fewer epochs. The RMSE in this convergence comparison is
+computed in normalized validation space and must not be confused with the
+physical-unit RMSE in Table~\ref{tab:main_results}.
+
+\input{tables/wavelet_efficiency}
+
+These measurements quantify training efficiency for the paired learned
+systems, not acceleration of the numerical wave-propagation solver. A claim
+about end-to-end simulation acceleration additionally requires coarse- and
+fine-solver wall-clock times on specified hardware.
+
+\subsection{Scope of the evidence}
+\label{sec:experimental_scope}
+
+The held-out-event split tests transfer to unseen events within the same
+regional simulation family. It does not establish generalization to arbitrary
+earthquake mechanisms, media models or numerical solvers. Similarly, the
+paired data support a supervised mapping between two discretizations; they do
+not by themselves establish a one-to-many physical solution. Claims about
+computational acceleration require a separate comparison with the wall-clock
+cost of the corresponding fine-grid numerical simulation, including hardware,
+solver settings and output costs.

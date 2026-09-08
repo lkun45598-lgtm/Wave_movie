@@ -1,0 +1,32 @@
+% Draft annotations; disable or remove before submission.
+\newcommand{\red}[1]{{\color{red}#1}}
+\newcommand{\todo}[1]{{\color{red}#1}}
+\newcommand{\TODO}[1]{\textbf{\color{red}[TODO: #1]}}
+
+% Preserve the manuscript's parenthetical citation commands under AGUTeX/apacite.
+\let\citep\cite
+
+% Algorithm labels used by the methodology section.
+\algrenewcommand\algorithmicrequire{\textbf{Input:}}
+\algrenewcommand\algorithmicensure{\textbf{Output:}}
+\algrenewcommand\alglinenumber[1]{\scriptsize #1}
+\algrenewcommand\algorithmiccomment[1]{\hfill\(\triangleright\)\,#1}
+\algrenewcommand\algorithmicindent{1.0em}
+
+% Temporary figure placeholder retained for unfinished manuscript figures.
+\newcommand{\figplaceholder}[2][0.92\linewidth]{%
+  \begin{center}
+    \fbox{%
+      \begin{minipage}[c][0.23\textheight][c]{#1}
+        \centering
+        \vspace{0.5em}
+        \textbf{Figure Placeholder}\\[0.6em]
+        \small #2\\[0.6em]
+        \textit{To be replaced by the final rendered figure.}
+        \vspace{0.5em}
+      \end{minipage}}
+  \end{center}
+}
+
+% The selected AGUTeX class provides line-number support for review drafts.
+\linenumbers

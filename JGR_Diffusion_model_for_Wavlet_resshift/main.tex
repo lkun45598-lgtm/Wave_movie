@@ -1,0 +1,60 @@
+\documentclass[draft]{agujournal2019}
+
+\usepackage{amsmath,amssymb,mathtools,bm}
+\usepackage{booktabs,multirow,threeparttable}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usepackage{microtype}
+\usepackage{url}
+
+\graphicspath{{figures/source/}{figures/}}
+\input{preamble}
+
+\journalname{Geophysical Research Letters}
+
+\begin{document}
+
+\title{Wavelet-Domain Residual-Shifting Diffusion for Three-Component Seismic Wavefield Super-Resolution}
+
+% TODO: Replace the anonymized author names with the final author list before submission.
+\authors{xxxxx xx\affil{1} and xxxxx xx\affil{2,3}}
+
+% TODO: Confirm the author-to-affiliation mapping before submission.
+\affiliation{1}{The Hong Kong University of Science and Technology (Guangzhou), Guangzhou, China}
+\affiliation{2}{SandGold AI Research, Guangzhou, China}
+\affiliation{3}{Southern University of Science and Technology, Shenzhen, China}
+\affiliation{4}{The Hong Kong University of Science and Technology, Hong Kong SAR, China}
+
+% TODO: Replace the anonymized name and confirm the corresponding-author email before submission.
+\correspondingauthor{xxxxx xx}{xxx@xxx.hkust-gz.edu.cn; tao@sgd-ai.com}
+
+\begin{keypoints}
+\item Native coarse-grid simulations can be refined into fine-grid three-component displacement responses on held-out source scenarios
+\item Wavelet-domain residual-shifting diffusion improves spatial reconstruction strong-amplitude fidelity and displacement-spectrum agreement
+\item Peak displacement waveform phase and sampled peak timing are retained within the evaluated regional simulation setting
+\end{keypoints}
+
+\input{sections/0_abstract.tex}
+
+\section*{Plain Language Summary}
+Fine-grid earthquake simulations can represent detailed spatial variations in ground displacement, but they require substantially more computation and storage than coarse simulations. We investigate whether a coarse simulation computed independently with the same earthquake source and subsurface model can be refined into a fine-grid three-component displacement field at the same physical time. Our method represents each displacement snapshot with Haar wavelets and uses a conditional diffusion model to reconstruct fine-scale structure. Tests on earthquake-source scenarios excluded from training show improved spatial reconstruction, strong-amplitude fidelity, and displacement-spectrum agreement relative to the evaluated pixel-domain diffusion baseline. Local amplitude errors remain, so the learned refinement should not be treated as a substitute for fine-grid simulation outside the evaluated regional setting.
+
+\input{sections/1_introduction.tex}
+\input{sections/2_preliminary.tex}
+\input{sections/3_methodology.tex}
+\input{sections/4_experiments.tex}
+\input{sections/5_results.tex}
+\input{sections/6_discussion.tex}
+\input{sections/7_conclusion.tex}
+
+\acknowledgments
+% TODO: Add verified funding, facility, and contributor acknowledgments before submission.
+To be completed before submission.
+
+\section*{Open Research}
+% TODO: Replace this placeholder with permanent code and data repository citations before submission.
+Code and paired simulation data availability information will be supplied before submission. No repository identifier or digital object identifier is claimed in the present draft.
+
+\bibliography{main}
+
+\end{document}

@@ -1,0 +1,77 @@
+\section{Wavelet-ResShift}
+\label{sec:method}
+
+\subsection{Joint representation of displacement fields}
+\label{sec:wavelet}
+
+Coarse and fine displacement fields are standardized separately using training-derived means and standard deviations at each location and component. Bicubic interpolation aligns the normalized coarse input with the fine output grid. A one-level orthonormal Haar transform decomposes each component into one approximation band and three directional-detail bands. Concatenating the bands produces a $100\times74\times12$ coefficient tensor. Each coefficient channel is further standardized using fixed training statistics. We denote the standardized fine-grid coefficients by $z_0$ and the aligned coarse coefficients by $c$.
+
+All 12 channels are reconstructed jointly. Approximation bands remain adjustable because native coarse-grid discrepancies may affect broad displacement-amplitude patterns. This differs from wavelet restoration schemes that assign approximation and detail information to separate predictors \citep{Huang2024WaveDM}. The transform halves both spatial dimensions while increasing the channel count fourfold, preserving the total number of coefficients. Computational savings therefore depend on the network operating on this representation and require direct measurement.
+
+\subsection{Conditional residual-shifting process}
+\label{sec:diffusion}
+
+Following ResShift \citep{Yue2023ResShift}, we connect the fine target and coarse condition through
+\begin{equation}
+z_k=(1-\eta_k)z_0+\eta_k c
++\kappa\sqrt{\eta_k}\,\epsilon,
+\qquad
+\epsilon\sim\mathcal{N}(0,I).
+\label{eq:forward_diffusion}
+\end{equation}
+The schedule increases $\sqrt{\eta_k}$ from 0.04 to 0.99, with $\kappa=1$ and $K=15$ reverse steps. The iteration index $k$ is independent of the physical time $t$ in Equation~\ref{eq:native_pair}.
+
+At each reverse step, the network predicts the clean coefficients:
+\begin{equation}
+\widehat z_0=f_\theta(z_k,c,\mathbf{a},k).
+\label{eq:clean_coefficient_prediction}
+\end{equation}
+Sampling starts near the coarse coefficients at the terminal noise level and uses these predictions to update the diffusion state. For $\alpha_k=\eta_k-\eta_{k-1}$ and $\eta_0=0$, the reverse update has mean
+\begin{equation}
+\mu_\theta
+=
+\frac{\eta_{k-1}}{\eta_k}z_k
++
+\frac{\alpha_k}{\eta_k}\widehat z_0
+\label{eq:reverse_mean}
+\end{equation}
+and variance
+\begin{equation}
+\sigma_k^2
+=
+\kappa^2\frac{\eta_{k-1}}{\eta_k}\alpha_k.
+\label{eq:reverse_variance}
+\end{equation}
+After the final step, inverse coefficient standardization, inverse Haar transformation, and inverse fine-grid normalization recover the displacement field.
+
+\subsection{Denoiser and auxiliary conditions}
+\label{sec:conditioning}
+
+The denoiser is a multiscale U-Net with windowed attention \citep{Ronneberger2015UNet,Liu2021Swin}. Haar decomposition and inverse reconstruction also implement internal changes of feature scale. Encoder blocks fuse feature subbands through learned convolutions, while decoder blocks predict subbands for inverse reconstruction. Skip connections link corresponding scales. Residual mixers exchange information across displacement components and subbands through channel projections and depthwise spatial convolutions.
+
+Six auxiliary maps encode two normalized horizontal coordinates, the saved time coordinate, two horizontal offsets from the source, and source distance. These maps are aligned to the coefficient grid and supplied with the coarse field. The main configuration uses ordinary windowed attention. The auxiliary information identifies location and scenario context without explicitly imposing the governing wave equation.
+
+\subsection{Optimization and full-field reconstruction}
+\label{sec:training_objective}
+
+The training objective combines coefficient, reconstructed-field, and local-structure losses:
+\begin{equation}
+\mathcal{L}
+=
+\mathcal{L}_{\mathrm{coef}}
++
+\mathcal{L}_{\mathrm{field}}
++
+\gamma(e)\mathcal{L}_{\mathrm{structure}}.
+\label{eq:training_objective}
+\end{equation}
+The coefficient objective combines weighted mean-square and relative reconstruction errors across subbands. The field objective compares pointwise displacement, spatial gradients, and Fourier magnitudes after inverse Haar transformation. The structure objective compares local spatial phase, anisotropy, and vector direction. Its multiplier is zero for the first five epochs and increases linearly over the next 15.
+
+These terms encourage agreement with the displacement reference in normalized training coordinates. Spatial gradient and Fourier penalties are reconstruction objectives; they are not interpreted as velocity, acceleration, or mechanical-energy constraints. The local spatial-phase loss is also distinct from the temporal Hilbert-phase diagnostic used in waveform evaluation.
+
+Training uses $64\times64$ fine-grid patches, corresponding to $32\times32\times12$ coefficient arrays. Optimization uses AdamW with initial learning rate $5\times10^{-5}$, weight decay $10^{-3}$, and a 400-epoch budget. At inference, overlapping predictions are combined using cosine-window blending and decoded to displacement units before scoring. The primary comparison uses one stochastic reconstruction per input. Controlled comparisons are required to separate the contributions of representation, auxiliary information, and sampling.
+
+% Retain the actual numerical definitions and weights of all loss terms
+% in the implementation record or Supporting Information. The change
+% from a velocity interpretation to displacement does not itself change
+% the trained objective or justify changing its weights.

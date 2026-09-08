@@ -1,0 +1,51 @@
+\begin{table*}[t]
+\centering
+\caption{
+Spatial reconstruction scores for 1,265 held-out snapshots, averaged over
+snapshots and the three displacement components. MAE and RMSE are reported in
+mm, while MSE and HIMSE are reported in mm$^2$. SpecErr is the radial
+log-power discrepancy. Bold indicates the best value in each column.
+}
+\label{tab:main_results}
+\scriptsize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lccccccc}
+\toprule
+Method & MAE $\downarrow$ & MSE $\downarrow$ & RMSE $\downarrow$
+& PSNR $\uparrow$ (dB) & SSIM $\uparrow$ & HIMSE $\downarrow$
+& SpecErr $\downarrow$ \\
+\midrule
+Bicubic
+& 0.00206011 & $2.61267\times10^{-5}$ & $4.73409\times10^{-3}$
+& 29.303 & 0.6746 & $6.22018\times10^{-4}$ & 1.0011 \\
+EDM
+& 0.000285599 & $6.95146\times10^{-7}$ & $7.40956\times10^{-4}$
+& 45.720 & 0.9709 & $3.62837\times10^{-5}$ & 0.4867 \\
+FNO
+& 0.000294031 & $7.72596\times10^{-7}$ & $7.93755\times10^{-4}$
+& 45.063 & 0.9681 & $3.03737\times10^{-5}$ & 0.5145 \\
+U-Net
+& 0.000279723 & $8.13988\times10^{-7}$ & $8.01316\times10^{-4}$
+& 45.104 & 0.9708 & $4.47061\times10^{-5}$ & 0.7264 \\
+EDSR
+& 0.000274620 & $7.54285\times10^{-7}$ & $7.61458\times10^{-4}$
+& 45.573 & 0.9711 & $3.66933\times10^{-5}$ & 0.4304 \\
+SwinIR
+& 0.000291408 & $8.71634\times10^{-7}$ & $8.32941\times10^{-4}$
+& 44.721 & 0.9686 & $4.12504\times10^{-5}$ & 0.4696 \\
+MWCNN
+& 0.000291100 & $8.50462\times10^{-7}$ & $8.12895\times10^{-4}$
+& 45.009 & 0.9686 & $4.15627\times10^{-5}$ & 0.4981 \\
+HAT
+& 0.000329344 & $1.10253\times10^{-6}$ & $9.43435\times10^{-4}$
+& 43.601 & 0.9610 & $5.45777\times10^{-5}$ & 0.5002 \\
+DRCT
+& 0.000299243 & $9.08119\times10^{-7}$ & $8.48935\times10^{-4}$
+& 44.572 & 0.9670 & $4.29869\times10^{-5}$ & 0.4854 \\
+\textbf{Wavelet-ResShift}
+& \textbf{0.000251253} & $\bm{4.46851\times10^{-7}}$
+& $\bm{6.15230\times10^{-4}}$ & \textbf{47.085}
+& \textbf{0.9747} & $\bm{1.70524\times10^{-5}}$ & \textbf{0.3956} \\
+\bottomrule
+\end{tabular}
+\end{table*}

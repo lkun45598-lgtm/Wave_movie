@@ -1,0 +1,44 @@
+\section{Data and Reconstruction Task}
+\label{sec:problem}
+
+\subsection{Paired native displacement simulations}
+\label{sec:data}
+
+We use paired coarse- and fine-grid seismic displacement simulations for prescribed earthquake scenarios in a regional New Zealand setting. Each pair shares the physical source, medium, and boundary specification and is matched at the same saved physical time. The simulations are executed separately with different numerical discretizations. The target is therefore the corresponding fine-grid numerical displacement solution, rather than an observed displacement record.
+
+Let $\mathbf{s}$ denote source parameters and $m$ the medium and boundary specification. Numerical simulation followed by extraction on the horizontal output grid gives
+\begin{equation}
+\mathbf{u}_{h}(t)=\mathcal{S}_{h}(m,\mathbf{s};t),
+\qquad
+\mathbf{u}_{H}(t)=\mathcal{S}_{H}(m,\mathbf{s};t),
+\label{eq:native_pair}
+\end{equation}
+where $h$ and $H$ identify the fine and coarse discretizations. Each field contains three displacement components. The saved fine and coarse arrays have sizes $200\times148\times3$ and $50\times37\times3$, respectively. These dimensions describe the learning arrays and do not specify the complete three-dimensional solver meshes.
+
+The coarse input is obtained from its own numerical simulation. Differences between the paired arrays therefore include resolution-dependent numerical discrepancies as well as spatial detail unavailable on the coarse output grid. Displacement is interpreted relative to the reference configuration used by the simulator. Its physical units and reference convention must be consistent across the paired data and their decoded predictions.
+
+% Complete the simulator/version, physical mesh spacings, internal time
+% steps, Earth model, source specification, output-plane location,
+% displacement units, and displacement reference convention from the
+% actual simulation records. Do not infer these from array dimensions.
+
+\subsection{Reconstruction target and conditioning}
+
+The reconstruction is written as
+\begin{equation}
+\widehat{\mathbf{u}}_{h}(t)
+=
+\mathcal{G}_{\theta}
+\bigl(\mathbf{u}_{H}(t),\mathbf{a}(t,\mathbf{s});\xi\bigr),
+\label{eq:conditional_reconstruction}
+\end{equation}
+where $\mathbf{a}$ contains spatial, temporal, and source-relative coordinates, and $\xi$ denotes sampling randomness. Each prediction uses one coarse snapshot and refines both horizontal dimensions by a factor of four. The output retains the physical time of the input. The three components describe vector displacement on a horizontal grid.
+
+For complete physical inputs and fixed numerical settings, the reference solution is deterministic. Conditional generation models the reconstruction from the information supplied to the network. Differences among generated samples may reflect incomplete conditioning and model or sampling errors; they are not interpreted as multiple solutions of the prescribed physical simulation.
+
+\subsection{Event separation and temporal sampling}
+\label{sec:split}
+
+The dataset contains 5,995 training snapshots and 1,265 test snapshots from 23 events excluded from training. Each test event contributes 55 saved frames, indexed 5--59, with a reported interval of 4~s. Events define the separation between training and evaluation. Field and coefficient normalization statistics are estimated from training data and retained during testing.
+
+Evaluation is performed at two levels. Snapshot diagnostics assess displacement amplitudes, spatial structure, and spatial power spectra. Event diagnostics assess displacement sequences assembled at fixed locations, including component waveforms and maxima of the three-component displacement magnitude. The latter quantities describe the saved time window and sampling interval. Spatial refinement introduces no additional time samples and does not directly reconstruct velocity or acceleration.
