@@ -10,12 +10,19 @@ method redesign are outside this edit.
 
 - Use the same 1,265 snapshots from 23 held-out events throughout.
 - Preserve the author-designated main-result value `PGV_r = 0.9383`.
+- Copy the complete Wavelet-ResShift row in every ablation table directly
+  from the baseline tables, so the main-model results are identical across
+  the baseline and ablation sections.
 - Use the completed single-pass C2-centred evaluation for the six new
   ablation variants.
 - Do not compute ablation percentage changes by mixing the designated
   `PGV_r = 0.9383` with the separate C2-centred evaluation output.
-- Describe `nw_spatial` as a system-level wavelet-domain versus spatial-domain
-  ResShift comparison, not as an isolated Haar-transform ablation.
+- Describe `nw_spatial` as a complete wavelet-formulation ablation: replace
+  Haar-domain joint-subband ResShift by spatial-domain ResShift and remove the
+  wavelet-weighted MSE and wavelet relative-L2 objectives, while retaining the
+  same auxiliary inputs, diffusion schedule and physical-domain composite
+  reconstruction loss. This supports a system-level wavelet contribution,
+  not an isolated claim about Haar alone.
 - State limitations explicitly and do not turn correlation metrics into
   claims of unbiased peak-amplitude recovery or solver acceleration.
 
