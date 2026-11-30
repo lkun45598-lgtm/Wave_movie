@@ -1,12 +1,50 @@
 \section{Discussion}
 \label{sec:discussion}
 
-The spatial results show that native coarse simulations can support learned reconstruction of their fine-grid displacement counterparts within the represented New Zealand setting. Improvements in overall displacement error, strong amplitudes, and radial power distribution are relevant because coarse discretization can affect both local structure and broader amplitude patterns. The reconstruction uses the coarse state together with source-relative and space--time coordinates and relationships learned from paired simulations. Its performance therefore reflects this combined information, whose individual contributions require matched conditioning experiments.
+The central result is that a native coarse-grid simulation retains enough
+scenario-specific information to support useful same-time reconstruction of a
+fine-grid displacement solution in the evaluated New Zealand setting. The
+model improves pointwise error, strong-amplitude error, radial spatial-spectrum
+agreement, and the spatial pattern of sampled peak displacement relative to
+the tested systems. This combination is consistent with the coarse field
+providing the large-scale propagation state while the learned conditional
+mapping supplies resolution-dependent structure. It does not imply that the
+coarse solution contains every fine-scale degree of freedom, nor that the
+mapping replaces the governing numerical solver.
 
-The physical quantity reconstructed determines the interpretation of the evidence. Displacement waveforms and sampled displacement maxima provide information about the simulated motion, but they do not establish velocity or acceleration accuracy. Velocity is the time derivative of displacement, and differentiation changes both signal and error spectra. Consequently, displacement accuracy cannot be transferred directly to velocity-based intensity measures. The 4~s output interval further limits any attempt to estimate temporal derivatives or recover peaks that occur between saved frames.
+The ablations indicate where this behavior comes from within the implemented
+framework. Removing the six auxiliary maps or the decoded-field objective
+causes the largest degradation, suggesting that source-relative geometry,
+saved physical time, and supervision after inverse Haar decoding are important
+for coupling coefficient predictions to the target field. The source-relative
+maps remain useful when fixed coordinates and time are retained, consistent
+with a role for source-centered spatial context. Removing the phase, coherence,
+and polarization terms has a smaller effect, so these terms are better
+interpreted as secondary regularization in the present configuration. The
+wavelet-versus-spatial result is a complete system comparison: it supports the
+quality of the implemented wavelet-domain path but does not isolate the Haar
+transform from the associated denoiser and coefficient objective.
 
-Displacement evaluation also requires a consistent reference configuration and temporal window. Oscillatory displacement and any persistent offset contribute differently to waveform shape and sampled maxima. A peak near the end of a finite sequence may reflect an offset or an incomplete observation window rather than a distinct propagating pulse. These considerations motivate reporting signed component traces, amplitude errors, and peak-displacement patterns together. Spatial power spectra complement these measures but are not interpreted as mechanical-energy spectra.
+The geophysical interpretation is necessarily displacement-specific. For a
+displacement field $\mathbf{u}(t)$, velocity and acceleration would be
+$\partial_t\mathbf{u}$ and $\partial_t^2\mathbf{u}$, respectively; neither is
+predicted or evaluated here. PGD is the maximum three-component displacement
+magnitude over the saved times $t_j$, and $r_{\mathrm{PGD}}$ measures the
+spatial pattern of this sampled quantity. The waveform and peak-time results
+therefore indicate preservation of sampled displacement evolution and peak
+organization, not continuous-time phase, first-arrival, PGV, or acceleration
+accuracy. The $\Delta t=4$~s output interval can miss a maximum between saved
+frames and limits numerical differentiation.
 
-The potential computational use is repeated scenario refinement after training. Its value depends on whether coarse simulation plus reconstruction achieves an acceptable displacement error at lower cost than direct fine-grid simulation. Training cost, inference cost, and solver cost must be distinguished. A matched wavelet/spatial comparison is needed to isolate the representation's quality--cost contribution, while solver-level timing is needed to establish practical acceleration.
-
-The conclusions remain limited to the represented region, simulation family, and output sampling. Held-out events do not establish transfer to different Earth models, source families, regions, or solver discretizations. The fine-grid solution is a numerical reference, and agreement with it is not equivalent to validation against observations. Finally, stochastic sample variability has not been calibrated against reconstruction error or empirical interval coverage and is not presented as a validated uncertainty estimate.
+The computational implication is also bounded. The efficiency experiment
+measures the training path of matched spatial- and wavelet-domain ResShift
+implementations; the observed reduction in elapsed training time and earlier
+normalized-validation threshold does not establish an end-to-end speedup of
+coarse-plus-reconstruction relative to a fine-grid SPECFEM3D run. Such a claim
+would require solver wall-clock measurements with specified hardware, output
+costs, and identical physical scenarios. In addition, the present evidence is
+limited to held-out events from one regional model and one solver family. The
+fine-grid field is a numerical reference rather than an observation, and the
+stochastic samples have not been calibrated for empirical coverage or error
+conditionality. Generalization to other source mechanisms, Earth models,
+regions, and discretizations remains to be tested.

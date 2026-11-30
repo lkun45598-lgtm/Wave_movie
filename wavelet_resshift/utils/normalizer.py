@@ -51,6 +51,15 @@ class UnitGaussianNormalizer(nn.Module):
         self.register_buffer('std', nanstd(x, dim=0))       # [N, C]
         self.eps = eps
 
+    @classmethod
+    def from_stats(cls, mean, std, eps=0.00001):
+        obj = cls.__new__(cls)
+        nn.Module.__init__(obj)
+        obj.register_buffer('mean', torch.as_tensor(mean).clone())
+        obj.register_buffer('std', torch.as_tensor(std).clone())
+        obj.eps = float(eps)
+        return obj
+
     def encode(self, x):
         # x: [B, N, C], mean: [N, C], std: [N, C] → 广播正确
         x = (x - self.mean) / (self.std + self.eps)
@@ -87,6 +96,15 @@ class GaussianNormalizer(nn.Module):
         self.mean = torch.nanmean(x)
         self.std = nanstd(x)
         self.eps = eps
+
+    @classmethod
+    def from_stats(cls, mean, std, eps=0.00001):
+        obj = cls.__new__(cls)
+        nn.Module.__init__(obj)
+        obj.mean = torch.as_tensor(mean).clone()
+        obj.std = torch.as_tensor(std).clone()
+        obj.eps = float(eps)
+        return obj
 
     def encode(self, x):
         x = (x - self.mean) / (self.std + self.eps)

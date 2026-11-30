@@ -1,15 +1,17 @@
-\begin{figure*}[t]
+\begin{figure*}[!htbp]
 \centering
 \includegraphics[width=0.94\linewidth]{nz_seismograms.png}
 \caption{
-Signed velocity-component traces for example event
-\texttt{S1.HNCZ} at five sampling locations ordered by
-epicentral distance. Black curves represent the fine-grid
-reference and red curves represent Wavelet-ResShift.
-Curves connect saved time samples and illustrate both
-pulse-timing agreement and remaining amplitude errors.
-The locations called ``stations'' in the image are
-sampling points in the simulated fields.
+Three-component displacement responses for held-out event
+\texttt{S1.HNCZ} at five sampling locations ordered by epicentral distance.
+Black curves represent the independently computed fine-grid reference
+$u_q^{\mathrm{f}}$ and red curves represent Wavelet-ResShift
+$\widehat{u}_q^{\mathrm{f}}$, with $q\in\{x,y,z\}$. Displacement is shown in
+millimeters, and
+the curves connect the saved samples at 4~s intervals. These traces illustrate
+sampled pulse-timing agreement and remaining amplitude errors; the plotted
+points are sampling locations in the simulated fields rather than recordings
+from physical stations.
 }
 \label{fig:waveform_comparison}
 \end{figure*}

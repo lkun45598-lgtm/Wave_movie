@@ -1,44 +1,42 @@
 \begin{table*}[t]
 \centering
 \caption{
-Component ablation on the 1,265 snapshots from 23 held-out events. The
+Controlled comparisons and ablations on the 1,265 snapshots from 23 held-out
+events. The spatial-domain row changes the complete representation and model
+path and is therefore a system comparison rather than a Haar-only ablation. The
 Wavelet-ResShift reference row is identical to the proposed-method row in
-Tables~\ref{tab:main_results}--\ref{tab:strong_amplitude}; each remaining row
-applies the intervention described in Section~\ref{sec:ablations}. HIMSE denotes high-intensity MSE and
-SpecErr denotes radial log-power spectral discrepancy. Bold indicates the
-best value in each column.
+Table~\ref{tab:main_results}; each remaining
+row applies the grouped intervention described in Section~\ref{sec:ablations}.
+RMSE and $\mathrm{RMSE}_{\mathrm{PGD}}$ are reported in mm, and HIMSE in
+mm$^2$. PGD statistics use all grid nodes. SpecErr denotes radial log-power
+spectral discrepancy. Bold
+indicates the best value in each column.
 }
 \label{tab:ablation_results}
 \scriptsize
-\setlength{\tabcolsep}{3.4pt}
-\begin{tabular}{lccccccc}
+\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcccccc@{}}
 \toprule
-Variant & RMSE $\downarrow$ & SSIM $\uparrow$ & CSI $\uparrow$
-& HIMSE $\downarrow$ & SpecErr $\downarrow$ & PGD $r$ $\uparrow$
-& TPGD-MAE $\downarrow$ (s) \\
+Variant & \shortstack{RMSE $\downarrow$\\(mm)} & SSIM $\uparrow$
+& \shortstack{HIMSE $\downarrow$\\(mm$^2$)} & SpecErr $\downarrow$
+& $r_{\mathrm{PGD}}$ $\uparrow$ & \shortstack{$\mathrm{RMSE}_{\mathrm{PGD}}$ $\downarrow$\\(mm)} \\
 \midrule
 \textbf{Wavelet-ResShift}
-& $\bm{6.15230\times10^{-4}}$ & \textbf{0.9747} & \textbf{0.6139}
-& $\bm{1.70524\times10^{-5}}$ & \textbf{0.3956}
-& \textbf{0.9383} & \textbf{1.153} \\
-Spatial-domain ResShift
-& $7.15335\times10^{-4}$ & 0.9721 & 0.5498
-& $2.77544\times10^{-5}$ & 0.4003 & 0.8987 & 1.398 \\
+& \textbf{0.615230} & \textbf{0.9747} & \textbf{17.0524}
+& \textbf{0.3956} & \textbf{0.9551} & \textbf{2.6999} \\
+Spatial ResShift system
+& 0.715335 & 0.9721 & 27.7544 & 0.4003 & 0.9490 & 3.6973 \\
 No auxiliary maps
-& $7.49750\times10^{-4}$ & 0.9688 & 0.5570
-& $3.10640\times10^{-5}$ & 0.4238 & 0.8851 & 1.490 \\
-No source geometry
-& $6.68090\times10^{-4}$ & 0.9726 & 0.5919
-& $2.42277\times10^{-5}$ & 0.4269 & 0.8857 & 1.281 \\
-No structure regularization
-& $6.44277\times10^{-4}$ & 0.9731 & 0.6055
-& $1.98605\times10^{-5}$ & 0.4001 & 0.9091 & 1.210 \\
-Uniform wavelet objective
-& $6.54387\times10^{-4}$ & 0.9736 & 0.5854
-& $2.39765\times10^{-5}$ & 0.4230 & 0.9055 & 1.248 \\
-No physical-domain composite loss
-& $7.22804\times10^{-4}$ & 0.9646 & 0.5295
-& $2.70496\times10^{-5}$ & 0.4386 & 0.8937 & 1.368 \\
+& 0.749750 & 0.9688 & 31.0640 & 0.4238 & 0.9408 & 3.0747 \\
+No source-relative maps
+& 0.668090 & 0.9726 & 24.2277 & 0.4269 & 0.9437 & 3.1326 \\
+No structure regularizers
+& 0.644277 & 0.9731 & 19.8605 & 0.4001 & 0.9541 & 2.7065 \\
+Uniform subband MSE
+& 0.654387 & 0.9736 & 23.9765 & 0.4230 & 0.9522 & 3.1261 \\
+No decoded-field loss
+& 0.722804 & 0.9646 & 27.0496 & 0.4386 & 0.9448 & 3.4829 \\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table*}

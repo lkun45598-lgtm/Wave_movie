@@ -92,6 +92,27 @@ DEFAULT_CONDITION_CHANNELS = [
 ]
 
 
+def select_predict_shard(filenames, num_shards=1, shard_index=0, mode="sample"):
+    """Select a deterministic, disjoint inference shard before loading arrays."""
+    names = list(filenames)
+    num_shards = int(num_shards)
+    shard_index = int(shard_index)
+    if num_shards < 1 or not 0 <= shard_index < num_shards:
+        raise ValueError("invalid predict shard count/index")
+    if mode == "sample":
+        groups = [[name] for name in names]
+    elif mode == "event":
+        grouped = {}
+        for name in names:
+            grouped.setdefault(str(name).rsplit("_", 1)[0], []).append(name)
+        groups = list(grouped.values())
+    else:
+        raise ValueError("predict_shard_mode must be 'sample' or 'event'")
+    selected_groups = np.array_split(np.asarray(groups, dtype=object), num_shards)[shard_index]
+    selected = {name for group in selected_groups.tolist() for name in group}
+    return [name for name in names if name in selected]
+
+
 def _resolve_condition_channels(data_args):
     """Return the configured condition-channel list.
 
@@ -135,8 +156,13 @@ class OceanNPYDataset:
                 f"got {pgn_lr_std_mode!r}"
             )
         predict_only = bool(data_args.get('predict_only', False))
+        normalizer_stats_path = data_args.get('normalizer_stats_path')
+        cached_normalizer = bool(
+            predict_only and normalize and normalizer_stats_path
+            and os.path.isfile(normalizer_stats_path)
+        )
         max_frame = data_args.get('max_frame', None)  # 新增：帧号上限过滤
-        if predict_only and normalize:
+        if predict_only and normalize and not cached_normalizer:
             print('[OceanNPY] predict_only disabled because normalize=true requires train statistics')
             predict_only = False
 
@@ -151,8 +177,16 @@ class OceanNPYDataset:
                 dataset_root, 'train', hr_dyn_vars, lr_dyn_vars, max_frame)
             valid_hr, valid_lr, valid_filenames = self._load_split(
                 dataset_root, 'valid', hr_dyn_vars, lr_dyn_vars, max_frame)
+        predict_shard = None
+        if predict_only:
+            predict_shard = (
+                int(data_args.get('predict_num_shards', 1)),
+                int(data_args.get('predict_shard_index', 0)),
+                str(data_args.get('predict_shard_mode', 'sample')),
+            )
         test_hr, test_lr, test_filenames = self._load_split(
-            dataset_root, 'test', hr_dyn_vars, lr_dyn_vars, max_frame)
+            dataset_root, 'test', hr_dyn_vars, lr_dyn_vars, max_frame,
+            predict_shard=predict_shard)
 
         temporal_window = int(data_args.get('temporal_window', 1) or 1)
         temporal_stride = int(data_args.get('temporal_stride', 1) or 1)
@@ -235,7 +269,24 @@ class OceanNPYDataset:
         # 注意：PGN (UnitGaussianNormalizer) 是逐空间点归一化，mean/std 形状 = [N_spatial, C]
         #       HR 和 LR 空间分辨率不同（如 174240 vs 10890），所以 PGN 必须分别拟合
         #       GN (GaussianNormalizer) 是全局标量归一化，mean/std 是标量，可以共用
-        if normalize:
+        if normalize and cached_normalizer:
+            cache = np.load(normalizer_stats_path, allow_pickle=False)
+            cached_type = str(cache['normalizer_type'].item())
+            if cached_type != normalizer_type:
+                raise ValueError(
+                    f"normalizer cache type {cached_type!r} != {normalizer_type!r}"
+                )
+            factory = UnitGaussianNormalizer if normalizer_type == 'PGN' else GaussianNormalizer
+            normalizer_hr = factory.from_stats(cache['hr_mean'], cache['hr_std'], float(cache['hr_eps']))
+            normalizer_lr = factory.from_stats(cache['lr_mean'], cache['lr_std'], float(cache['lr_eps']))
+            C_hr = test_hr.shape[-1]
+            C_lr = test_lr.shape[-1]
+            test_hr = normalizer_hr.encode(test_hr.reshape(test_hr.shape[0], -1, C_hr)).reshape(test_hr.shape)
+            test_lr = normalizer_lr.encode(test_lr.reshape(test_lr.shape[0], -1, C_lr)).reshape(test_lr.shape)
+            train_hr = valid_hr = test_hr
+            train_lr = valid_lr = test_lr
+            print(f'[OceanNPY] Loaded cached normalizer: {normalizer_stats_path}')
+        elif normalize:
             B_hr, H, W, C_hr = train_hr.shape
             B_lr = train_lr.shape[0]
             h, w, C_lr = train_lr.shape[1], train_lr.shape[2], train_lr.shape[3]
@@ -285,6 +336,22 @@ class OceanNPYDataset:
                 # GN: 全局标量统计，HR 和 LR 共用同一个
                 normalizer_hr = GaussianNormalizer(train_hr_flat)
                 normalizer_lr = normalizer_hr
+
+            stats_output = data_args.get('normalizer_stats_output_path')
+            if stats_output:
+                output_dir = os.path.dirname(os.path.abspath(stats_output))
+                os.makedirs(output_dir, exist_ok=True)
+                np.savez_compressed(
+                    stats_output,
+                    normalizer_type=np.asarray(normalizer_type),
+                    hr_mean=normalizer_hr.mean.detach().cpu().numpy(),
+                    hr_std=normalizer_hr.std.detach().cpu().numpy(),
+                    hr_eps=np.asarray(normalizer_hr.eps),
+                    lr_mean=normalizer_lr.mean.detach().cpu().numpy(),
+                    lr_std=normalizer_lr.std.detach().cpu().numpy(),
+                    lr_eps=np.asarray(normalizer_lr.eps),
+                )
+                print(f'[OceanNPY] Saved normalizer cache: {stats_output}')
 
             train_hr = normalizer_hr.encode(train_hr_flat).reshape(B_hr, H, W, C_hr)
             train_lr = normalizer_lr.encode(train_lr_flat).reshape(B_lr, h, w, C_lr)
@@ -390,7 +457,8 @@ class OceanNPYDataset:
             temporal_supervision_indices=test_temporal_indices,
             condition_context=condition_contexts["test"])
 
-    def _load_var_stack(self, dataset_root, split, resolution, dyn_vars, max_frame=None):
+    def _load_var_stack(self, dataset_root, split, resolution, dyn_vars, max_frame=None,
+                        predict_shard=None):
         """加载并按变量通道堆叠，支持按帧号过滤。"""
         arrays = []
         filenames = None
@@ -428,6 +496,11 @@ class OceanNPYDataset:
                 os.path.splitext(os.path.basename(f))[0]
                 for f in files
             ]
+            if predict_shard is not None:
+                count, index, mode = predict_shard
+                selected_names = set(select_predict_shard(current_filenames, count, index, mode))
+                files = [f for f, name in zip(files, current_filenames) if name in selected_names]
+                current_filenames = [name for name in current_filenames if name in selected_names]
             if filenames is None:
                 filenames = current_filenames
             elif filenames != current_filenames:
@@ -441,7 +514,8 @@ class OceanNPYDataset:
         data = np.stack(arrays, axis=-1)
         return data, filenames or []
 
-    def _load_split(self, dataset_root, split, hr_dyn_vars, lr_dyn_vars, max_frame=None):
+    def _load_split(self, dataset_root, split, hr_dyn_vars, lr_dyn_vars, max_frame=None,
+                    predict_shard=None):
         """
         加载某个 split 的 HR 和 LR 数据。
 
@@ -454,9 +528,9 @@ class OceanNPYDataset:
             filenames: list[str] 排序后的文件名（不含 .npy 扩展名）
         """
         hr_data, hr_filenames = self._load_var_stack(
-            dataset_root, split, 'hr', hr_dyn_vars, max_frame)
+            dataset_root, split, 'hr', hr_dyn_vars, max_frame, predict_shard)
         lr_data, lr_filenames = self._load_var_stack(
-            dataset_root, split, 'lr', lr_dyn_vars, max_frame)
+            dataset_root, split, 'lr', lr_dyn_vars, max_frame, predict_shard)
 
         if hr_filenames != lr_filenames:
             raise ValueError(

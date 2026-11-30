@@ -17,6 +17,12 @@ Compile the paper with:
 latexmk -g -pdf -interaction=nonstopmode -halt-on-error main.tex
 ```
 
+Compile the separate Supporting Information with:
+
+```bash
+latexmk -g -pdf -interaction=nonstopmode -halt-on-error supporting_information.tex
+```
+
 `main.tex` is the root document, `main.bib` contains the references, and the
 scientific text is split across `sections/`. Tables and figures are stored in
 their corresponding subdirectories. The author list, corresponding-author

@@ -7,6 +7,7 @@ Metrics (physical space, per-channel then averaged, all test samples):
 Handles patch-stitching models (V5) and full-image models (EDM/UNet2d/FNO).
 """
 import argparse
+import gc
 import json
 import os
 import sys
@@ -74,14 +75,25 @@ def build_parser():
     return parser
 
 
-def build(run_dir):
+def build(run_dir, data_overrides=None):
     args = load_config({"config": f"{run_dir}/config.yaml"})
     args["mode"] = "predict"; args.setdefault("data", {})["predict_only"] = True
+    stats_path = os.environ.get("OCEAN_NPY_NORMALIZER_STATS")
+    if stats_path:
+        args["data"]["normalizer_stats_path"] = stats_path
+    if data_overrides:
+        args["data"].update(data_overrides)
     args["train"]["distribute"] = False; args["train"]["load_ckpt"] = False
     args["train"]["saving_path"] = run_dir; args["train"]["cuda"] = True; args["train"]["device"] = 0
     args.setdefault("log", {})["log_dir"] = run_dir
     t = _trainer_dict[args["model"]["name"]](args)
     t.load_model(f"{run_dir}/best_model.pth"); t.model.eval()
+    # Evaluation only consumes the held-out split. Normalization statistics
+    # are already constructed by the trainer, so retaining train/valid tensors
+    # in every multi-GPU shard wastes several GiB of host memory per worker.
+    t.train_loader = None
+    t.valid_loader = None
+    gc.collect()
     return t
 
 

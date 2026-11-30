@@ -2,7 +2,11 @@
 
 本仓库提供从原生粗网格数值模拟重建新西兰细网格三分量地震波场所需的训练、推理、评估和 baseline 代码。
 
-## 任务定义
+项目的研究范围、现实问题、数据集、变量、时空尺度、模型技术路线、物理启发约束、已完成工作、研究边界和申报书摘要，统一整理在 [`docs/RESEARCH_SCOPE_AND_WORK_SUMMARY_ZH.md`](docs/RESEARCH_SCOPE_AND_WORK_SUMMARY_ZH.md)。
+
+按照“研究目标—问题瓶颈—解决方案—实验证据—后续路线图”组织的完整项目叙事，见 [`docs/PROJECT_RESEARCH_FRAMEWORK_ZH.md`](docs/PROJECT_RESEARCH_FRAMEWORK_ZH.md)。
+
+## 任务说明
 
 - 输入：单个时刻的原生粗网格 `50 x 37 x 3` 波场（`Vx`、`Vy`、`Vz`）
 - 输出：同一物理时刻的 `200 x 148 x 3` 细网格波场

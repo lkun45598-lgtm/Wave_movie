@@ -35,8 +35,11 @@ AXIS_LABELS = (
     "Projected x coordinate (km)",
     "Projected y coordinate (km)",
 )
-WAVEFIELD_COLORBAR_TITLE = "Normalized Vy amplitude (Vy / vmax)"
-ERROR_COLORBAR_TITLE = "Normalized absolute error (|prediction − HR| / vmax)"
+WAVEFIELD_COLORBAR_TITLE = "Normalized u_y displacement (u_y / u_max)"
+ERROR_COLORBAR_TITLE = (
+    "Normalized absolute displacement error (|u_pred - u_ref| / u_max)"
+)
+COMPONENT_DISPLAY = {"Vx": "u_x", "Vy": "u_y", "Vz": "u_z"}
 NATIVE_LR_HEADING = "Native LR Input (50 × 37)"
 TRANSPOSED_ROW_LABELS = (
     NATIVE_LR_HEADING,
@@ -94,7 +97,7 @@ APPROVED_RUNS = (
     (
         "wavelet_resshift",
         "Wavelet-ResShift (ours)",
-        "outputs/nz_wavefield_wavelet_resshift_xyz_4x_v5_f5to59_20260729_033341",
+        "outputs/ablation/c2_no_wavefront_20260808_074238",
     ),
 )
 
@@ -603,7 +606,7 @@ def render_transposed_wavelet_figure(
     row_label_band_right = margin_left - row_label_panel_gap
     row_label_center_x = (row_label_band_left + row_label_band_right) // 2
     title = (
-        f"Wavelet-ResShift Reconstruction of the {component} Wavefield — "
+        f"Wavelet-ResShift Reconstruction of the {COMPONENT_DISPLAY[component]} Displacement Response — "
         f"{cache.case_name}"
     )
     title_bounds = draw.textbbox((0, 0), title, font=title_font)
@@ -817,7 +820,7 @@ def render_five_model_qualitative_figure(
         PUBLICATION_FONT_SIZES["row_label"],
     )
     title = (
-        f"{component} Wavefield Super-Resolution Comparison — "
+        f"{COMPONENT_DISPLAY[component]} Displacement Super-Resolution Comparison — "
         f"{reference_cache.case_name}, t = {reference.frame * 4} s"
     )
     title_bounds = draw.textbbox((0, 0), title, font=title_font)
@@ -1062,7 +1065,7 @@ def render_ten_model_qualitative_figure(
         PUBLICATION_FONT_SIZES["heading"],
     )
     title = (
-        f"{component} Wavefield Super-Resolution Comparison — "
+        f"{COMPONENT_DISPLAY[component]} Displacement Super-Resolution Comparison — "
         f"{reference_cache.case_name}, t = {reference.frame * 4} s"
     )
     title_bounds = draw.textbbox((0, 0), title, font=title_font)
@@ -1245,7 +1248,9 @@ def render_ten_model_error_figure(
     row_count = 2
     column_count = 5
     gap_x = 8
-    gap_y = 8
+    # Reserve a title-height band between rows so that the second-row model
+    # labels remain clearly separated from the first-row images.
+    gap_y = 64
     margin_left = 170
     margin_right = 48
     margin_top = 132
@@ -1267,7 +1272,7 @@ def render_ten_model_error_figure(
         PUBLICATION_FONT_SIZES["heading"],
     )
     title = (
-        f"{component} Reconstruction Absolute Error — "
+        f"{COMPONENT_DISPLAY[component]} Displacement Reconstruction Absolute Error — "
         f"{reference_cache.case_name}, t = {reference.frame * 4} s"
     )
     display_scale = float(error_cap if error_cap is not None else vmax)
@@ -1289,7 +1294,7 @@ def render_ten_model_error_figure(
         label = MODEL_DISPLAY_LABELS[cache.model_label]
         label_bounds = draw.textbbox((0, 0), label, font=heading_font)
         draw.text(
-            (left + (panel_width - (label_bounds[2] - label_bounds[0])) // 2, top - 42),
+            (left + (panel_width - (label_bounds[2] - label_bounds[0])) // 2, top - 48),
             label,
             font=heading_font,
             fill=((190, 0, 0) if is_ours else (0, 0, 0)),
@@ -1353,7 +1358,7 @@ def render_ten_model_error_figure(
         (
             ERROR_COLORBAR_TITLE
             if error_cap is None
-            else "Normalized absolute error (|prediction − HR| / shared error cap)"
+            else "Normalized absolute displacement error (|u_pred - u_ref| / shared error cap)"
         ),
         absolute_error=True,
     )
@@ -1382,7 +1387,7 @@ def render_ten_model_error_figure(
             (
                 ERROR_COLORBAR_TITLE
                 if error_cap is None
-                else "Normalized absolute error (|prediction − HR| / shared error cap)"
+                else "Normalized absolute displacement error (|u_pred - u_ref| / shared error cap)"
             )
         ],
         "font_sizes_px": dict(PUBLICATION_FONT_SIZES),

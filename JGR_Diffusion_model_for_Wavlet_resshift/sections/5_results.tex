@@ -1,76 +1,96 @@
 \section{Results}
 \label{sec:results}
 
-We compare Wavelet-ResShift with bicubic interpolation, U-Net, FNO, pixel-domain EDM, EDSR, SwinIR, MWCNN, HAT, and DRCT \citep{Ronneberger2015UNet,Li2021FNO,Karras2022EDM,Lim2017EDSR,Liang2021SwinIR,Liu2018MWCNN,Chen2023HAT,Hsu2024DRCT}. The comparison evaluates complete implemented systems on the held-out displacement fields described in Section~\ref{sec:split}. Model capacities, auxiliary inputs, and optimization schedules are not identical, so overall performance differences cannot be attributed to the wavelet representation alone.
-
-\subsection{Displacement amplitudes and spatial structure}
+\subsection{Wavefield reconstruction across held-out events}
 \label{sec:results_spatial}
 
-Wavelet-ResShift achieves the lowest reported RMSE, strong-amplitude error, and radial spectral discrepancy among the ten systems in Table~\ref{tab:main_results}. Relative to EDM, the strongest competing method in RMSE, it reduces RMSE from $7.40956\times10^{-4}$ to $6.15230\times10^{-4}$, a reduction of 17.0\%. PSNR increases by 1.365~dB to 47.085~dB, while SSIM increases from 0.9709 to 0.9747. These quantities describe reconstruction of the displacement arrays. RMSE has the units of the decoded displacement, whereas MSE-based quantities have squared displacement units.
+Wavelet-ResShift gives the best value for all six core metrics in
+Table~\ref{tab:main_results}. Its RMSE is $0.615230$~mm, compared with
+$0.740956$~mm for EDM, the strongest competing method on this metric; this is
+a 17.0\% reduction. SSIM increases from 0.9709 for EDM to 0.9747. The gain is
+larger in strong-amplitude regions: HIMSE is $17.0524$~mm$^2$, compared with
+$30.3737$~mm$^2$ for FNO, the strongest baseline on this measure, a 43.9\%
+reduction. These results show that the average improvement is not confined to
+low-amplitude background areas, while the complete-field metrics still remain
+the basis for model ranking.
+\input{tables/main_results}
 
-The improvement extends to locations with strong reference displacement amplitudes. HIMSE, evaluated above the reference P99 absolute-amplitude threshold, decreases from $3.62837\times10^{-5}$ for EDM to $1.70524\times10^{-5}$ for Wavelet-ResShift. This corresponds to reductions of 53.0\% relative to EDM and 43.9\% relative to FNO, the strongest competing method on this measure. The complementary CSI score increases from 0.5485 for EDM to 0.6139, indicating improved overlap of displacement-amplitude exceedance regions.
+The lower-right crop in Figure~\ref{fig:spatial_error} provides a shared-scale
+visual comparison of absolute $u_y^{\mathrm{f}}$ errors for all ten methods. Wavelet-ResShift
+reduces the visible error around portions of the wavefront, but residuals remain
+where the reference amplitude changes rapidly. The crop is therefore a
+localization diagnostic rather than an alternative estimate of full-test
+accuracy.
+\input{figures/code/nz_error_comparison}
 
-The representative snapshots retain the main expanding displacement patterns and recover spatial variations absent from the coarse input. Residual errors remain along parts of the wavefronts. Spatial continuity therefore coexists with local amplitude and position discrepancies, which must be assessed against the numerical reference rather than inferred from visual sharpness alone.
+Figure~\ref{fig:wavelet_frames} follows one held-out event at five saved times.
+The reconstruction tracks the evolving broad displacement pattern and retains
+localized detail at each time. Since every snapshot is processed independently,
+the figure demonstrates same-time spatial reconstruction over several
+propagation states; it does not demonstrate temporal forecasting or an imposed
+continuity constraint.
+\input{figures/code/nz_wavelet_frames}
 
-\subsection{Spatial power distribution}
-\label{sec:spectral_results}
+\subsection{Spatial spectra and displacement peaks}
+\label{sec:results_spectral_peaks}
 
-The radial spectral discrepancy is 0.3956 for Wavelet-ResShift, compared with 0.4304 for EDSR and 0.4867 for EDM. The reductions of 8.1\% and 18.7\%, respectively, indicate improved agreement in the distribution of displacement-field power across spatial scales.
+Wavelet-ResShift also has the lowest radial spectral discrepancy, with SpecErr
+$0.3956$ versus $0.4304$ for EDSR and $0.4867$ for EDM. The corresponding
+reductions are 8.1\% and 18.7\%. Thus, the improvement in pointwise error is
+accompanied by closer agreement in the radial distribution of spatial power.
+Because the spectrum is radially averaged, this result does not by itself
+establish directional or phase agreement at every wavenumber.
 
-This diagnostic compares logarithmic radial power spectra of displacement fields. It is not a measure of seismic kinetic energy, and radial averaging does not establish directional agreement or accurate Fourier phase. A lower aggregate discrepancy also does not imply improvement at every individual wavenumber. Displacement-waveform diagnostics provide complementary information about the sequences assembled from the reconstructed snapshots.
+The event-level peak-displacement diagnostics provide a complementary test of
+whether spatial maxima are placed correctly. Wavelet-ResShift reaches
+$r_{\mathrm{PGD}}=0.9551$, compared with 0.9382 for FNO, and a
+$\mathrm{RMSE}_{\mathrm{PGD}}$ of $2.6999$~mm, compared with $2.9200$~mm for
+FNO. The latter point estimate is
+7.5\% lower, although the event-bootstrap intervals overlap (Table S4). The
+model therefore preserves the spatial pattern of sampled three-component
+displacement peaks without implying exact recovery at every node.
+\input{figures/code/nz_pgd_diagnostics}
 
-\subsection{Displacement waveforms and sampled peak displacement}
+\subsection{Waveform and sampled peak-time behavior}
 \label{sec:results_waveform}
 
-We order the reconstructed snapshots for each event by their saved times and examine displacement sequences at fixed locations. For saved samples $\mathbf{u}_j(\mathbf{x})$ with $j=0,\ldots,J-1$, define the displacement magnitude
-\begin{equation}
-d_j(\mathbf{x})
-=
-\|\mathbf{u}_j(\mathbf{x})\|_2
-=
-\sqrt{
-u_{x,j}^2(\mathbf{x})+
-u_{y,j}^2(\mathbf{x})+
-u_{z,j}^2(\mathbf{x})
-}.
-\label{eq:displacement_magnitude}
-\end{equation}
-The sampled peak displacement over the saved window is
-\begin{equation}
-\mathrm{PD}_{\mathcal{T}}(\mathbf{x})
-=
-\max_{0\leq j<J}d_j(\mathbf{x}).
-\label{eq:peak_displacement}
-\end{equation}
-Its time relative to the first saved sample is
-\begin{equation}
-T_{\mathrm{PD}}(\mathbf{x})
-=
-\Delta t\,
-\underset{0\leq j<J}{\operatorname{arg\,max}}
-\,d_j(\mathbf{x}),
-\qquad
-\Delta t=4~\mathrm{s}.
-\label{eq:peak_displacement_time}
-\end{equation}
-These definitions use the three-component vector magnitude. The peak quantity is displacement, and its time identifies a sampled displacement maximum.
+Ordering independently reconstructed snapshots by their saved physical times
+produces displacement sequences whose dominant component patterns are retained
+at representative locations (Figure~\ref{fig:waveform_comparison}). The traces
+also show underestimation of some large pulses, consistent with the residual
+errors in the spatial maps. Supplementary waveform diagnostics quantify
+correlation, envelope and phase misfit for the saved samples; they are not
+interpreted as evidence of continuous-time phase or velocity accuracy.
+\input{figures/code/nz_waveform_comparison}
 
-Signed component traces and displacement-magnitude sequences provide complementary waveform diagnostics. Correlation measures similarity of waveform shape, while displacement errors retain sensitivity to amplitude differences. Hilbert-envelope and phase misfits describe the sampled component sequences. Their interpretation depends on the displacement reference, any baseline treatment, signal strength, and the temporal window used in evaluation.
+\subsection{What the ablations support}
+\label{sec:results_ablations}
 
-The displayed reconstructed sequences retain major reference-waveform patterns, although some large displacement pulses remain underestimated. Corresponding peak maps illustrate the spatial organization of displacement maxima. These examples support examining waveform shape and peak amplitude together: a high correlation does not establish accurate displacement amplitudes at every location.
+The controlled results in Table~\ref{tab:ablation_results} support three
+bounded conclusions. First, the complete wavelet-domain system lowers RMSE and
+HIMSE relative to the spatial ResShift system by 14.0\% and 38.6\%,
+respectively. This is evidence for the implemented system-level quality
+difference; because the representation and denoiser path change together, it
+does not isolate the Haar transform.
 
-All temporal diagnostics are restricted to the saved samples. A maximum between successive outputs can exceed the sampled peak displacement, and a mean peak-time error below 4~s does not demonstrate subinterval timing precision. If a sequence approaches a persistent displacement offset, its maximum may occur near the end of the window; the corresponding peak time then has limited interpretation as a propagation diagnostic. Neither sampled peak displacement nor its occurrence time establishes peak ground velocity or seismic first-arrival accuracy.
+Second, auxiliary conditioning is consequential. Removing all six maps raises
+RMSE by 21.9\% and HIMSE by 82.2\%. Removing only the source-relative maps
+while retaining $(x,y,t)$ raises RMSE by 8.6\% and HIMSE by 42.1\%, and lowers
+$r_{\mathrm{PGD}}$ from 0.9551 to 0.9437. The source-relative maps therefore provide
+information beyond fixed coordinates and saved time in this matched setting.
 
-% Insert the reconciled PD correlation/error and T_PD error results here
-% only after confirming decoded displacement inputs, common spatial
-% masks, station selection, time origin, and event aggregation.
-% Do not copy the previous PGV ranking without this verification.
+Third, the decoded-field objective is the most influential loss-group
+intervention: removing it raises RMSE by 17.5\%, HIMSE by 58.6\%, and
+$\mathrm{RMSE}_{\mathrm{PGD}}$ from $2.6999$ to $3.4829$~mm. Uniform subband MSE raises RMSE by 6.4\%
+and HIMSE by 40.6\%, supporting the combined weighted-MSE/relative-$L_2$
+coefficient objective. Removing the three structure regularizers has the
+smallest effect (4.7\% in RMSE and 16.5\% in HIMSE), so these terms are
+secondary regularization within the tested configuration rather than a
+stand-alone explanation for the full gain.
+\input{tables/ablation_results}
 
-\subsection{Reconstruction cost and the wavelet comparison}
-\label{sec:efficiency}
-
-The reconstruction uses 15 reverse steps. Practical inference cost additionally includes denoiser evaluation, overlapping-patch reconstruction, blending, and decoding. The one-level Haar representation contains as many coefficients as the aligned spatial array, so its smaller spatial dimensions do not independently establish a speedup.
-
-A matched spatial-domain ResShift comparison is needed to quantify the quality--cost effect of wavelet processing. It should retain the event split, conditioning information, sampling settings, and training budget, while documenting unavoidable differences in architecture or objective. Quality, full-field inference time, and peak memory must be reported together. The available results establish the complete framework's displacement-reconstruction performance; a separate efficiency benefit of the wavelet implementation has not yet been quantified.
-
-Practical acceleration of scenario calculations also requires comparison of coarse simulation plus reconstruction against the corresponding fine-grid simulation. Sampling-step counts alone do not establish this end-to-end computational benefit.
+The efficiency pair in Supporting Information shows an 18.7\% lower elapsed
+training time and an earlier normalized-validation RMSE threshold for the Haar
+run. This is a representation-level training comparison; establishing
+end-to-end numerical-simulation acceleration would additionally require
+matched SPECFEM3D wall-clock measurements.

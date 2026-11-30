@@ -1,4 +1,4 @@
-\begin{table}[t]
+\begin{table*}[t]
 \centering
 \caption{
 Training efficiency of paired spatial- and wavelet-domain ResShift
@@ -9,8 +9,8 @@ measured in the normalized validation space used during training.
 }
 \label{tab:wavelet_efficiency}
 \scriptsize
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{lrrr}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccc@{}}
 \toprule
 Representation & \shortstack{Elapsed to\\epoch 400 (s)}
 & \shortstack{Mean epoch\\interval (s)}
@@ -20,5 +20,5 @@ Spatial domain & 12,927.10 & 31.79 & 400 \\
 Haar domain & \textbf{10,507.60} & \textbf{25.74}
 & \textbf{320} \\
 \bottomrule
-\end{tabular}
-\end{table}
+\end{tabular*}
+\end{table*}

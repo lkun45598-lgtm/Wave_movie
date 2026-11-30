@@ -1,30 +1,34 @@
 \begin{table*}[t]
 \centering
 \caption{
-Eventwise waveform and peak-motion diagnostics for 23 held-out source
-scenarios, each evaluated over its complete 55-frame sequence. PGD correlation
-and NCC are higher-is-better; TPGD-MAE, EM and PM are lower-is-better. Bold
-indicates the best value in each column.
+Peak-ground-displacement (PGD) accuracy for 23 held-out source scenarios, each
+evaluated over its complete 55-frame sequence. $r_{\mathrm{PGD}}$ measures
+agreement in the spatial pattern of peak displacement, whereas
+$\mathrm{RMSE}_{\mathrm{PGD}}$ measures peak-amplitude error. Higher
+$r_{\mathrm{PGD}}$ and
+lower $\mathrm{RMSE}_{\mathrm{PGD}}$ are better. Complete 95\%
+confidence intervals are reported in Table S4. Bold indicates the best value
+in each column.
 }
 \label{tab:geophysics_metrics}
 \scriptsize
-\setlength{\tabcolsep}{5.5pt}
-\begin{tabular}{lccccc}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcc@{}}
 \toprule
-Method & PGD $r$ $\uparrow$ & TPGD-MAE $\downarrow$ (s)
-& NCC $\uparrow$ & EM $\downarrow$ & PM $\downarrow$ \\
+Method & $r_{\mathrm{PGD}}$ $\uparrow$ & $\mathrm{RMSE}_{\mathrm{PGD}}$ $\downarrow$ (mm) \\
 \midrule
-Bicubic & 0.8043 & 6.443 & 0.6326 & 2.2927 & 0.4505 \\
-EDM & 0.9358 & 1.382 & 0.9603 & 0.3872 & 0.1584 \\
-FNO & 0.9282 & 1.739 & 0.9492 & 0.3906 & 0.1802 \\
-U-Net & 0.8451 & 2.295 & 0.9382 & 0.4333 & 0.1702 \\
-EDSR & 0.9263 & 1.648 & 0.9507 & \textbf{0.3862} & 0.1703 \\
-SwinIR & 0.9226 & 1.894 & 0.9401 & 0.4180 & 0.1908 \\
-MWCNN & 0.9136 & 1.973 & 0.9389 & 0.4204 & 0.1829 \\
-HAT & 0.8875 & 2.648 & 0.9094 & 0.4927 & 0.2262 \\
-DRCT & 0.9164 & 1.929 & 0.9369 & 0.4341 & 0.1967 \\
-\textbf{Wavelet-ResShift} & \textbf{0.9383} & \textbf{1.153}
-& \textbf{0.9710} & 0.3930 & \textbf{0.1471} \\
+Bicubic & 0.8043 & 19.2745 \\
+EDM & 0.9358 & 4.1318 \\
+FNO & 0.9382 & 2.9200 \\
+U-Net & 0.8451 & 5.1272 \\
+EDSR & 0.9263 & 3.2279 \\
+SwinIR & 0.9226 & 3.4009 \\
+MWCNN & 0.9136 & 3.5797 \\
+HAT & 0.8875 & 4.3092 \\
+DRCT & 0.9164 & 3.6112 \\
+\textbf{Wavelet-ResShift}
+& \textbf{0.9551}
+& \textbf{2.6999} \\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table*}
